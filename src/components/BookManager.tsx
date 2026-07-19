@@ -5,9 +5,10 @@
 
 import React, { useState } from 'react';
 import { 
-  Plus, Edit2, Trash2, Search, Filter, BookOpen, Layers, MapPin, Barcode as BarcodeIcon, Calendar, Check, X, ShieldAlert 
+  Plus, Edit2, Trash2, Search, Filter, BookOpen, Layers, MapPin, Barcode as BarcodeIcon, Calendar, Check, X, ShieldAlert, Download 
 } from 'lucide-react';
 import { Book } from '../types';
+import { exportExcelStyled } from '../utils/excelExport';
 
 interface BookManagerProps {
   books: Book[];
@@ -80,6 +81,24 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
   // States
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+
+  const handleExportExcel = () => {
+    const headers = ['Kitap ID', 'Kitap Adı', 'Yazar', 'Kategori', 'ISBN', 'Raf', 'Yayın Evi', 'Yayın Yılı', 'Mevcut Stok', 'Toplam Stok', 'Kayıt Tarihi'];
+    const rows = filteredBooks.map(b => [
+      b.id,
+      b.title,
+      b.author,
+      b.category,
+      b.isbn,
+      b.shelf,
+      b.publisher || '',
+      b.publishYear?.toString() || '',
+      b.availableStock.toString(),
+      b.totalStock.toString(),
+      b.addedDate || ''
+    ]);
+    exportExcelStyled('Kütüphane Kitap Envanteri', headers, rows, 'Kutuphane_Kitap_Envanteri.xls');
+  };
   
   // Selection states for barcode printing
   const [selectedBookIds, setSelectedBookIds] = useState<string[]>([]);
@@ -94,9 +113,11 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
   const [author, setAuthor] = useState('');
   const [isbn, setIsbn] = useState('');
   const [category, setCategory] = useState('Roman');
+  const [customCategory, setCustomCategory] = useState('');
+  const [isOtherCategory, setIsOtherCategory] = useState(false);
   const [publisher, setPublisher] = useState('');
-  const [publishYear, setPublishYear] = useState<number>(2026);
-  const [totalStock, setTotalStock] = useState<number>(3);
+  const [publishYear, setPublishYear] = useState<number | ''>(2026);
+  const [totalStock, setTotalStock] = useState<number | ''>(3);
   const [shelf, setShelf] = useState('');
 
   // Print options
@@ -117,11 +138,13 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
     setEditingBook(null);
     setTitle('');
     setAuthor('');
-    setIsbn('978-' + Math.floor(1000000000 + Math.random() * 9000000000).toString().replace(/(\d{3})(\d{1})(\d{6})(\d{1})/, '$1-$2-$3-$4'));
+    setIsbn('');
     setCategory('Roman');
+    setCustomCategory('');
+    setIsOtherCategory(false);
     setPublisher('');
-    setPublishYear(2025);
-    setTotalStock(3);
+    setPublishYear('');
+    setTotalStock('');
     setShelf('Raf ' + ['A','B','C','D','E'][Math.floor(Math.random() * 5)] + '-' + (Math.floor(Math.random() * 5) + 1));
     setFormError(null);
     setIsModalOpen(true);
@@ -132,7 +155,18 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
     setTitle(book.title);
     setAuthor(book.author);
     setIsbn(book.isbn);
-    setCategory(book.category);
+    
+    const standardCategories = ['Roman', 'Tarih', 'Bilim', 'Edebiyat', 'Yazılım', 'Felsefe', 'Sanat'];
+    if (standardCategories.includes(book.category)) {
+      setCategory(book.category);
+      setIsOtherCategory(false);
+      setCustomCategory('');
+    } else {
+      setCategory('Diğer');
+      setIsOtherCategory(true);
+      setCustomCategory(book.category);
+    }
+
     setPublisher(book.publisher);
     setPublishYear(book.publishYear);
     setTotalStock(book.totalStock);
@@ -144,15 +178,25 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!title || !author || !isbn || !category || !publisher || !shelf) {
-      setFormError('Lütfen tüm zorunlu alanları doldurun.');
+    const finalCategory = isOtherCategory ? customCategory.trim() : category;
+
+    if (!title || !author || !isbn || !finalCategory || !publisher || !shelf) {
+      setFormError('Lütfen tüm zorunlu alanları doldurun ve geçerli bir kategori seçin/girin.');
+      return;
+    }
+
+    const parsedPublishYear = typeof publishYear === 'number' ? publishYear : parseInt(publishYear) || 2026;
+    const parsedTotalStock = typeof totalStock === 'number' ? totalStock : parseInt(totalStock) || 0;
+
+    if (!parsedTotalStock || parsedTotalStock < 1) {
+      setFormError('Lütfen geçerli bir toplam stok adeti girin.');
       return;
     }
 
     if (editingBook) {
       // Edit mode
       const activeBorrowedCount = editingBook.totalStock - editingBook.availableStock;
-      if (totalStock < activeBorrowedCount) {
+      if (parsedTotalStock < activeBorrowedCount) {
         setFormError(`Toplam stok sayısını ${activeBorrowedCount} altına indiremezsiniz çünkü şu anda ${activeBorrowedCount} adet kitap üyelerde ödünçtedir.`);
         return;
       }
@@ -162,11 +206,11 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
         title,
         author,
         isbn,
-        category,
+        category: finalCategory,
         publisher,
-        publishYear,
-        totalStock,
-        availableStock: totalStock - activeBorrowedCount,
+        publishYear: parsedPublishYear,
+        totalStock: parsedTotalStock,
+        availableStock: parsedTotalStock - activeBorrowedCount,
         shelf
       };
       onEditBook(updated);
@@ -177,11 +221,11 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
         title,
         author,
         isbn,
-        category,
+        category: finalCategory,
         publisher,
-        publishYear,
-        totalStock,
-        availableStock: totalStock,
+        publishYear: parsedPublishYear,
+        totalStock: parsedTotalStock,
+        availableStock: parsedTotalStock,
         shelf,
         addedDate: new Date().toISOString().split('T')[0]
       };
@@ -234,14 +278,22 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
           </div>
         </div>
 
-        {/* Add Book Button */}
-        <button
-          onClick={handleOpenAddModal}
-          className="w-full md:w-auto px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-sm"
-        >
-          <Plus size={16} />
-          Yeni Kitap Ekle
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <button
+            onClick={handleExportExcel}
+            className="w-full sm:w-auto px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-xs"
+          >
+            <Download size={15} />
+            Excel İndir
+          </button>
+          <button
+            onClick={handleOpenAddModal}
+            className="w-full md:w-auto px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-sm"
+          >
+            <Plus size={16} />
+            Yeni Kitap Ekle
+          </button>
+        </div>
       </div>
 
       {/* Selection Control Bar */}
@@ -464,8 +516,17 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Kategori *</label>
                   <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    value={isOtherCategory ? 'Diğer' : category}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'Diğer') {
+                        setIsOtherCategory(true);
+                        setCategory('Diğer');
+                      } else {
+                        setIsOtherCategory(false);
+                        setCategory(val);
+                      }
+                    }}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-700 cursor-pointer"
                   >
                     <option value="Roman">Roman</option>
@@ -475,7 +536,21 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                     <option value="Yazılım">Yazılım</option>
                     <option value="Felsefe">Felsefe</option>
                     <option value="Sanat">Sanat</option>
+                    <option value="Diğer">Diğer (Elle Kategori Gir...)</option>
                   </select>
+
+                  {isOtherCategory && (
+                    <div className="mt-2 animate-fade-in">
+                      <input
+                        type="text"
+                        required
+                        value={customCategory}
+                        onChange={(e) => setCustomCategory(e.target.value)}
+                        placeholder="Yeni Kategori Adı Girin"
+                        className="w-full px-3 py-1.5 bg-slate-50 border border-primary-300 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -507,7 +582,7 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                   <input
                     type="number"
                     value={publishYear}
-                    onChange={(e) => setPublishYear(parseInt(e.target.value) || 2026)}
+                    onChange={(e) => setPublishYear(e.target.value === '' ? '' : parseInt(e.target.value) || '')}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                   />
                 </div>
@@ -519,7 +594,7 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                     required
                     min="1"
                     value={totalStock}
-                    onChange={(e) => setTotalStock(Math.max(1, parseInt(e.target.value) || 1))}
+                    onChange={(e) => setTotalStock(e.target.value === '' ? '' : parseInt(e.target.value) || '')}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                   />
                 </div>

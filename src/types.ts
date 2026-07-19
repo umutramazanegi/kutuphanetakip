@@ -26,6 +26,7 @@ export interface Member {
   email: string;
   registrationDate: string;
   status: 'Active' | 'Suspended';
+  photo?: string;
 }
 
 export interface Borrow {
@@ -43,7 +44,7 @@ export interface Borrow {
 
 export interface LicenseInfo {
   key: string;
-  type: 'Demo' | 'Standard' | 'Pro' | 'Enterprise';
+  type: 'Demo' | 'Standard' | 'Pro' | 'TAM';
   status: 'Active' | 'Expired' | 'Inactive';
   activationDate: string;
   expirationDate: string;
@@ -67,6 +68,10 @@ export interface SystemStats {
   totalFines: number;
 }
 
+export interface AppSettings {
+  dailyFineRate: number;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -78,5 +83,6 @@ export interface User {
   licenseEndDate: string;
   panelTitle?: string;
   panelSubtitle?: string;
+  photo?: string;
 }
 

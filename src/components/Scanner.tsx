@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Barcode as BarcodeIcon, Search, CheckCircle2, AlertTriangle, BookOpen, MapPin, 
-  Layers, Check, Sparkles, Camera, CameraOff, Volume2, RefreshCw 
+  Layers, Check, Volume2
 } from 'lucide-react';
 import { Book, Member, Borrow } from '../types';
-import { formatCurrency, formatDate } from '../utils/libraryHelpers';
+import { formatCurrency, formatDate, getDaysDifference } from '../utils/libraryHelpers';
 
 interface ScannerProps {
   books: Book[];
@@ -45,16 +45,10 @@ function playBeep() {
   }
 }
 
-export default function Scanner({ books, members, borrows, onBorrow, onReturn, onNavigate }: ScannerProps) {
+export default function Scanner({ books, members, borrows, onBorrow, onReturn }: ScannerProps) {
   const [barcodeInput, setBarcodeInput] = useState('');
   const [scannedBook, setScannedBook] = useState<Book | null>(null);
   const [scannedBorrow, setScannedBorrow] = useState<Borrow | null>(null);
-  
-  // Camera view state
-  const [cameraActive, setCameraActive] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
 
   // Quick transaction states
   const [selectedMemberId, setSelectedMemberId] = useState('');
@@ -63,35 +57,6 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn, o
     today.setDate(today.getDate() + 14);
     return today.toISOString().split('T')[0];
   });
-
-  // Camera activation controller
-  useEffect(() => {
-    if (cameraActive) {
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-        .then(stream => {
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            streamRef.current = stream;
-          }
-        })
-        .catch(err => {
-          console.error("Camera access error:", err);
-          setCameraError("Kamera bağlantısı kurulamadı. Lütfen kamera izinlerini kontrol edin veya fiziksel okuyucu kullanın.");
-          setCameraActive(false);
-        });
-    } else {
-      stopCamera();
-    }
-
-    return () => stopCamera();
-  }, [cameraActive]);
-
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-    }
-  };
 
   const handleBarcodeSearch = (isbnToSearch: string) => {
     const cleanIsbn = isbnToSearch.replace(/[^0-9-]/g, '').trim();
@@ -153,7 +118,7 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn, o
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Section (Lg: 7 Cols) - Scanning Viewport & Sim list */}
+        {/* Left Section (Lg: 7 Cols) - Scanning Viewport */}
         <div className="lg:col-span-7 space-y-6">
           {/* Main Scanner Box */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm relative overflow-hidden">
@@ -163,79 +128,20 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn, o
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <Volume2 size={15} className="text-primary-600 animate-pulse" />
-                Tarayıcı Girişi ve Vizör
+                Tarayıcı Girişi
               </h3>
-              
-              <button
-                onClick={() => {
-                  setCameraError(null);
-                  setCameraActive(!cameraActive);
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
-                  cameraActive 
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200' 
-                    : 'bg-primary-50 text-primary-700 border border-primary-100 hover:bg-primary-100/50'
-                }`}
-              >
-                {cameraActive ? (
-                  <>
-                    <CameraOff size={14} /> Vizörü Kapat
-                  </>
-                ) : (
-                  <>
-                    <Camera size={14} /> Canlı Kamerayı Aç
-                  </>
-                )}
-              </button>
             </div>
 
-            {/* Simulated viewfinder or actual camera stream */}
-            {cameraActive ? (
-              <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-slate-700 shadow-inner flex items-center justify-center">
-                <video 
-                  ref={videoRef} 
-                  autoPlay 
-                  playsInline 
-                  muted 
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-                
-                {/* Visual HUD Scanner overlay */}
-                <div className="absolute inset-0 border-2 border-primary-500/20 pointer-events-none flex items-center justify-center">
-                  {/* Laser line animation */}
-                  <div className="absolute left-0 right-0 h-0.5 bg-primary-600 shadow-[0_0_12px_#4f46e5] animate-[bounce_2.5s_infinite]" />
-                  
-                  {/* Corners */}
-                  <div className="absolute top-6 left-6 w-8 h-8 border-t-4 border-l-4 border-primary-500 rounded-tl" />
-                  <div className="absolute top-6 right-6 w-8 h-8 border-t-4 border-r-4 border-primary-500 rounded-tr" />
-                  <div className="absolute bottom-6 left-6 w-8 h-8 border-b-4 border-l-4 border-primary-500 rounded-bl" />
-                  <div className="absolute bottom-6 right-6 w-8 h-8 border-b-4 border-r-4 border-primary-500 rounded-br" />
-                  
-                  {/* Overlay text */}
-                  <div className="absolute bottom-8 text-center bg-slate-900/80 px-4 py-1.5 rounded-full border border-slate-800 text-[10px] text-primary-300 font-mono tracking-wider animate-pulse">
-                    BARKODU MERKEZ KAREYE HİZALAYIN
-                  </div>
-                </div>
+            {/* Offline Scanner Visualizer */}
+            <div className="w-full aspect-video bg-slate-50 rounded-xl border border-slate-100 flex flex-col items-center justify-center text-center p-6 relative overflow-hidden group">
+              <div className="p-4 bg-white rounded-full border border-slate-200 shadow-sm mb-3 text-slate-400 group-hover:text-primary-600 group-hover:border-primary-200 transition-all duration-300">
+                <BarcodeIcon size={36} />
               </div>
-            ) : (
-              /* Offline Scanner Visualizer */
-              <div className="w-full aspect-video bg-slate-50 rounded-xl border border-slate-100 flex flex-col items-center justify-center text-center p-6 relative overflow-hidden group">
-                {cameraError ? (
-                  <div className="p-4 bg-rose-50 border border-rose-100 rounded-xl max-w-sm mb-4">
-                    <AlertTriangle size={24} className="text-rose-500 mx-auto mb-2" />
-                    <p className="text-xs text-rose-700">{cameraError}</p>
-                  </div>
-                ) : (
-                  <div className="p-4 bg-white rounded-full border border-slate-200 shadow-sm mb-3 text-slate-400 group-hover:text-primary-600 group-hover:border-primary-200 transition-all duration-300">
-                    <BarcodeIcon size={36} />
-                  </div>
-                )}
-                <h4 className="text-xs font-bold text-slate-700">Fiziksel Barkod Tarayıcı Hazır</h4>
-                <p className="text-[11px] text-slate-500 max-w-xs mt-1 leading-normal">
-                  Lütfen fiziksel barkod okuyucunuzu bilgisayara bağlayın ve imleç bu alandayken kitabın barkodunu okutun ya da barkod numarasını manuel yazıp sorgulayın.
-                </p>
-              </div>
-            )}
+              <h4 className="text-xs font-bold text-slate-700">Fiziksel Barkod Tarayıcı Hazır</h4>
+              <p className="text-[11px] text-slate-500 max-w-xs mt-1 leading-normal">
+                Lütfen fiziksel barkod okuyucunuzu bilgisayara bağlayın ve imleç bu alandayken kitabın barkodunu okutun ya da barkod numarasını manuel yazıp sorgulayın.
+              </p>
+            </div>
 
             {/* Manual Entry Form */}
             <div className="mt-4 flex gap-2">
@@ -373,6 +279,31 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn, o
                             onChange={(e) => setDueDate(e.target.value)}
                             className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 font-mono"
                           />
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {[
+                              { label: '7G', days: 7 },
+                              { label: '14G', days: 14 },
+                              { label: '21G', days: 21 },
+                              { label: '30G', days: 30 },
+                            ].map(preset => (
+                              <button
+                                key={preset.days}
+                                type="button"
+                                onClick={() => {
+                                  const d = new Date();
+                                  d.setDate(d.getDate() + preset.days);
+                                  setDueDate(d.toISOString().split('T')[0]);
+                                }}
+                                className={`px-2 py-0.5 rounded text-[9px] font-semibold border transition-all cursor-pointer ${
+                                  getDaysDifference(new Date().toISOString().split('T')[0], dueDate) === preset.days
+                                    ? 'bg-primary-600 text-white border-primary-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-800'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
 
                         <button
@@ -401,7 +332,7 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn, o
               <BarcodeIcon size={44} className="text-slate-300 mb-3 animate-pulse" />
               <p className="text-xs font-bold text-slate-600">Bekleyen Tarama Sonucu</p>
               <p className="text-[11px] text-slate-400 mt-1.5 max-w-xs leading-normal">
-                Sanal tarama listesinden bir kitaba dokunun ya da sol tarafa bir barkod numarası yazıp sorgulayın. Tarama eşleştiğinde kitap detayları ve hızlı ödünç/iade sihirbazı burada açılacaktır.
+                Sanal tarama listesinden bir kitaba dokunun ya da sol tarafa bir barkod numarası yazıp sorgulayın. Tarama eşleştiğinde kitap detayları ve hızlı ödünç/iade paneli burada açılacaktır.
               </p>
             </div>
           )}

@@ -6,9 +6,9 @@
 import React, { useState } from 'react';
 import { 
   UserPlus, Edit3, Trash2, ShieldAlert, Key, Clock, Calendar, 
-  Search, ShieldCheck, UserCheck, Sparkles, Filter, RefreshCw, Plus, Settings
+  Search, ShieldCheck, UserCheck, Sparkles, Filter, RefreshCw, Plus, Settings, AlertCircle
 } from 'lucide-react';
-import { User } from '../types';
+import { User, AppSettings } from '../types';
 import { getDaysDifference, calculateLicenseEndDate, formatDate } from '../utils/libraryHelpers';
 
 interface AdminPanelProps {
@@ -22,6 +22,8 @@ interface AdminPanelProps {
   onChangePanelTitle: (title: string, subtitle: string) => void;
   themeColor: string;
   onChangeTheme: (color: string) => void;
+  settings: AppSettings;
+  onChangeFineRate: (rate: number) => void;
 }
 
 const themes = [
@@ -42,7 +44,9 @@ export default function AdminPanel({
   panelSubtitle,
   onChangePanelTitle,
   themeColor,
-  onChangeTheme
+  onChangeTheme,
+  settings,
+  onChangeFineRate
 }: AdminPanelProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('All');
@@ -50,6 +54,7 @@ export default function AdminPanel({
   // Custom title / subtitle states
   const [customTitle, setCustomTitle] = useState(panelTitle);
   const [customSubtitle, setCustomSubtitle] = useState(panelSubtitle);
+  const [customFineRate, setCustomFineRate] = useState(settings.dailyFineRate);
   
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -125,6 +130,18 @@ export default function AdminPanel({
     }
 
     if (editingUser) {
+      // License calculation for editing/extending
+      let newStartDate = editingUser.licenseStartDate;
+      let newEndDate = editingUser.licenseEndDate;
+
+      if (editingUser.role !== 'Admin') {
+        const isExpired = getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) < 0;
+        const baseDate = isExpired ? SYSTEM_TODAY : editingUser.licenseEndDate;
+        newEndDate = calculateLicenseEndDate(baseDate, licenseDuration);
+        // If it was expired, we reset the start date to today as it's a "new" period
+        if (isExpired) newStartDate = SYSTEM_TODAY;
+      }
+
       // Editing
       const updated: User = {
         ...editingUser,
@@ -133,15 +150,15 @@ export default function AdminPanel({
         password: trimmedPassword,
         role: editingUser.role === 'Admin' ? 'Admin' : role,
         licenseDuration: editingUser.role === 'Admin' ? 'Sınırsız' : licenseDuration,
-        // recalculate licenseEndDate if duration changed
-        licenseEndDate: editingUser.role === 'Admin' ? editingUser.licenseEndDate : calculateLicenseEndDate(editingUser.licenseStartDate, licenseDuration),
+        licenseStartDate: newStartDate,
+        licenseEndDate: newEndDate,
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined
       };
       onEditUser(updated);
     } else {
       // Adding new
-      const startDate = new Date().toISOString().split('T')[0];
+      const startDate = SYSTEM_TODAY;
       const endDate = calculateLicenseEndDate(startDate, licenseDuration);
       
       const newUser: User = {
@@ -209,7 +226,7 @@ export default function AdminPanel({
             <h1 className="text-lg font-bold text-slate-800">Yönetici Yetkilendirme ve Kullanıcı Lisans Paneli</h1>
           </div>
           <p className="text-xs text-slate-400">
-            Sistem kullanıcılarını yönetin, özel lisans süreleri atayın ve lisans dolum sürelerini dynamically takip edin.
+            Sistem kullanıcılarını yönetin, özel lisans süreleri atayın ve lisans dolum sürelerini dinamik takip edin.
           </p>
         </div>
         
@@ -451,106 +468,6 @@ export default function AdminPanel({
         </div>
       </div>
 
-      {/* Sistem Görünüm Ayarları */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-          <span className="p-1.5 bg-primary-50 text-primary-700 border border-primary-100 rounded-lg">
-            <Settings size={20} />
-          </span>
-          <div>
-            <h2 className="text-sm font-bold text-slate-800">Sistem Görünüm Ayarları</h2>
-            <p className="text-[11px] text-slate-400">
-              Uygulamanın sol üst köşesindeki panel başlığı ve alt başlık markalamasını değiştirebilirsiniz.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Panel Başlığı</label>
-            <input
-              type="text"
-              value={customTitle}
-              onChange={(e) => setCustomTitle(e.target.value)}
-              placeholder="LIBRA-PRO"
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-primary-500 focus:bg-white rounded-xl outline-hidden transition-all text-slate-800"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Panel Alt Başlığı</label>
-            <input
-              type="text"
-              value={customSubtitle}
-              onChange={(e) => setCustomSubtitle(e.target.value)}
-              placeholder="Otomasyon Paneli"
-              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-primary-500 focus:bg-white rounded-xl outline-hidden transition-all text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button
-            onClick={() => {
-              if (!customTitle.trim()) {
-                setAlertMessage('Lütfen geçerli bir panel başlığı girin.');
-                return;
-              }
-              onChangePanelTitle(customTitle.trim(), customSubtitle.trim());
-              setAlertMessage('Sistem panel başlığı başarıyla güncellendi.');
-            }}
-            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 animate-fade-in"
-          >
-            <Settings size={14} />
-            Başlığı Güncelle
-          </button>
-        </div>
-      </div>
-
-      {/* Ana Renk Paleti Ayarı */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-          <span className="p-1.5 bg-primary-50 text-primary-700 border border-primary-100 rounded-lg">
-            <Sparkles size={20} />
-          </span>
-          <div>
-            <h2 className="text-sm font-bold text-slate-800">Sistem Renk Paleti</h2>
-            <p className="text-[11px] text-slate-400">
-              Uygulamanın ana vurgu rengini ve tema paletini değiştirebilirsiniz.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-          {themes.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => onChangeTheme(t.id)}
-              className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all cursor-pointer group ${
-                themeColor === t.id 
-                  ? 'bg-primary-50 border-primary-200 shadow-sm ring-1 ring-primary-200' 
-                  : 'bg-slate-50 border-slate-100 hover:bg-white hover:border-slate-200'
-              }`}
-            >
-              <div 
-                className="w-10 h-10 rounded-full shadow-inner border border-white/20 transition-transform group-hover:scale-110"
-                style={{ backgroundColor: t.color }}
-              />
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${
-                themeColor === t.id ? 'text-primary-700' : 'text-slate-500'
-              }`}>
-                {t.name.split(' ')[0]}
-              </span>
-              {themeColor === t.id && (
-                <div className="absolute top-2 right-2">
-                  <ShieldCheck size={12} className="text-primary-600" />
-                </div>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* User Save Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fade-in">
@@ -678,8 +595,36 @@ export default function AdminPanel({
                       </button>
                     ))}
                   </div>
+
+                  {/* License Extension Preview */}
+                  <div className="mt-3 p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-2">
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-500 font-medium">Hesaplanan Bitiş Tarihi:</span>
+                      <span className="font-bold text-slate-700">
+                        {(() => {
+                          let baseDate = SYSTEM_TODAY;
+                          if (editingUser && editingUser.role !== 'Admin') {
+                            const isExpired = getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) < 0;
+                            baseDate = isExpired ? SYSTEM_TODAY : editingUser.licenseEndDate;
+                          }
+                          const newEndDate = calculateLicenseEndDate(baseDate, licenseDuration);
+                          return formatDate(newEndDate);
+                        })()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-slate-500 font-medium">Toplam Aktif Gün Hakkı:</span>
+                      <span className="px-2 py-0.5 bg-primary-100 text-primary-700 rounded-full font-bold">
+                        {(() => {
+                          const daysMap = { '1 Aylık': 30, '3 Aylık': 90, '6 Aylık': 180, '12 Aylık': 365 };
+                          return daysMap[licenseDuration] || 0;
+                        })()} GÜN
+                      </span>
+                    </div>
+                  </div>
+
                   <p className="text-[10px] text-slate-400 mt-1.5 leading-normal">
-                    * Kullanıcı lisans bitiş tarihi başlangıç tarihinden itibaren seçilen aya göre otomatik olarak hesaplanacaktır.
+                    * Kullanıcı lisans bitiş tarihi {editingUser && getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) >= 0 ? 'mevcut bitiş tarihinden' : 'bugünden'} itibaren seçilen aya göre otomatik olarak hesaplanacaktır.
                   </p>
                 </div>
               )}

@@ -157,7 +157,7 @@ export default function LicenseGate({ onActivate }: LicenseGateProps) {
 
         <div className="mt-6 text-center text-[11px] text-slate-500 flex items-center justify-center gap-1">
           <FileText size={12} />
-          <span>Kullanıcı Sözleşmesi ve KVKK Kılavuzu Aktiftir.</span>
+          <span>Kullanıcı ve Lisans Sözleşmesi Aktiftir.</span>
         </div>
       </div>
     </div>

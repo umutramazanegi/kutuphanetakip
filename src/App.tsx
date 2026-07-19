@@ -6,14 +6,13 @@
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, BookOpen, Users, ArrowRightLeft, Barcode as BarcodeIcon, BarChart3, 
-  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info 
+  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info, Camera 
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Book, Member, Borrow, LicenseInfo, SystemLog, User } from './types';
-import { getStoredData, saveToStorage, createLog, getDaysDifference } from './utils/libraryHelpers';
+import { Book, Member, Borrow, LicenseInfo, SystemLog, User, AppSettings } from './types';
+import { getStoredData, saveToStorage, createLog, getDaysDifference, syncBorrowings } from './utils/libraryHelpers';
 
 // Subcomponents imports
-import LicenseGate from './components/LicenseGate';
 import Dashboard from './components/Dashboard';
 import BookManager from './components/BookManager';
 import MemberManager from './components/MemberManager';
@@ -23,6 +22,7 @@ import Reporting from './components/Reporting';
 import BackupRestore from './components/BackupRestore';
 import AuthScreen from './components/AuthScreen';
 import AdminPanel from './components/AdminPanel';
+import SettingsPanel from './components/SettingsPanel';
 import CustomerDashboard from './components/CustomerDashboard';
 
 export default function App() {
@@ -33,12 +33,12 @@ export default function App() {
   const [logs, setLogs] = useState<SystemLog[]>(() => getStoredData().logs);
   const [license, setLicense] = useState<LicenseInfo | null>(() => getStoredData().license);
   const [users, setUsers] = useState<User[]>(() => getStoredData().users);
+  const [settings, setSettings] = useState<AppSettings>(() => getStoredData().settings);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   // Layout States
   const [activeTab, setActiveTab] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isDeactivateConfirmOpen, setIsDeactivateConfirmOpen] = useState(false);
   const [panelTitle, setPanelTitle] = useState<string>(() => localStorage.getItem('lib_panel_title') || 'LIBRA-PRO');
   const [panelSubtitle, setPanelSubtitle] = useState<string>(() => localStorage.getItem('lib_panel_subtitle') || 'Otomasyon Paneli');
   const [themeColor, setThemeColor] = useState<string>(() => localStorage.getItem('lib_theme_color') || 'primary');
@@ -72,6 +72,20 @@ export default function App() {
     addLog('SİSTEM_AYARI', `Sistem renk paleti "${color.toUpperCase()}" olarak güncellendi.`);
   };
 
+  const handleChangeFineRate = (rate: number) => {
+    const updatedSettings = { ...settings, dailyFineRate: rate };
+    setSettings(updatedSettings);
+    saveToStorage('lib_settings', updatedSettings);
+    
+    // Also sync existing borrows with new rate
+    const todayStr = '2026-07-16';
+    const updatedBorrows = syncBorrowings(borrows, todayStr, rate);
+    setBorrows(updatedBorrows);
+    saveToStorage('lib_borrows', updatedBorrows);
+
+    addLog('SİSTEM_AYARI', `Günlük gecikme ceza ücreti ${rate} TL olarak güncellendi.`);
+  };
+
   // User Handlers
   const handleAddUser = (newUser: User) => {
     const updated = [newUser, ...users];
@@ -92,6 +106,19 @@ export default function App() {
     }
   };
 
+  const handleUpdateUserPhoto = (photoBase64: string) => {
+    if (!currentUser) return;
+    const updatedUser = { ...currentUser, photo: photoBase64 };
+    setCurrentUser(updatedUser);
+    
+    // Also update this user in the list of users
+    const updatedUsers = users.map(u => u.id === currentUser.id ? updatedUser : u);
+    setUsers(updatedUsers);
+    saveToStorage('lib_users', updatedUsers);
+    
+    addLog('PROFİL_GÜNCELLEME', `"${currentUser.name}" profil fotoğrafını güncelledi.`);
+  };
+
   const handleDeleteUser = (id: string) => {
     const userToDelete = users.find(u => u.id === id);
     if (!userToDelete) return;
@@ -99,39 +126,6 @@ export default function App() {
     setUsers(updated);
     saveToStorage('lib_users', updated);
     addLog('KULLANICI_SİLME', `"${userToDelete.name}" kullanıcısı sistemden silindi.`);
-  };
-
-  // License Activator
-  const handleActivateLicense = (activatedLicense: LicenseInfo) => {
-    setLicense(activatedLicense);
-    saveToStorage('lib_license', activatedLicense);
-    
-    // Create activation log
-    const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    const updatedLogs = [
-      {
-        id: 'L_' + Math.random().toString(36).substring(2, 9),
-        timestamp: nowStr,
-        action: 'LİSANS_ETKİNLEŞTİRME',
-        user: 'Lisans Sunucusu',
-        details: `Sistem başarıyla "${activatedLicense.type}" sürüm lisans anahtarı ile etkinleştirildi. Sahibi: ${activatedLicense.ownerName}`
-      },
-      ...logs
-    ];
-    setLogs(updatedLogs);
-    saveToStorage('lib_logs', updatedLogs);
-  };
-
-  // License Logout / Reset (for evaluator convenience to re-test the screen!)
-  const handleDeactivateLicense = () => {
-    setIsDeactivateConfirmOpen(true);
-  };
-
-  const confirmDeactivateLicense = () => {
-    setLicense(null);
-    localStorage.removeItem('lib_license');
-    addLog('LİSANS_DEVRE_DIŞI', 'Aktif sistem lisansı kullanıcı tarafından deaktive edildi.');
-    setIsDeactivateConfirmOpen(false);
   };
 
   // Book Handlers
@@ -222,7 +216,7 @@ export default function App() {
     
     // Re-verify fine amount
     const daysLate = getDaysDifference(borrow.dueDate, returnDateStr);
-    const finalFine = daysLate > 0 ? daysLate * 5.0 : 0;
+    const finalFine = daysLate > 0 ? daysLate * settings.dailyFineRate : 0;
 
     const updatedBorrows = borrows.map(b => b.id === borrowId ? {
       ...b,
@@ -238,6 +232,87 @@ export default function App() {
     saveToStorage('lib_books', updatedBooks);
     saveToStorage('lib_borrows', updatedBorrows);
     addLog('İADE_ALMA', `"${borrow.bookTitle}" isimli kitap, "${borrow.memberName}" üyesinden iade alındı. Tahsil edilen ceza: ${finalFine} TL.`);
+  };
+
+  // Bulk Return Loans Handler
+  const handleBulkReturn = (borrowIds: string[]) => {
+    const returnDateStr = new Date().toISOString().split('T')[0];
+    let updatedBooks = [...books];
+    let returnCount = 0;
+
+    const updatedBorrows = borrows.map(b => {
+      if (borrowIds.includes(b.id) && b.returnDate === null) {
+        returnCount++;
+        const daysLate = getDaysDifference(b.dueDate, returnDateStr);
+        const finalFine = daysLate > 0 ? daysLate * settings.dailyFineRate : 0;
+        
+        // Restore book stock
+        updatedBooks = updatedBooks.map(bk => bk.id === b.bookId ? { ...bk, availableStock: Math.min(bk.totalStock, bk.availableStock + 1) } : bk);
+        
+        return {
+          ...b,
+          returnDate: returnDateStr,
+          status: 'Returned' as const,
+          fine: finalFine
+        };
+      }
+      return b;
+    });
+
+    if (returnCount === 0) return;
+
+    setBooks(updatedBooks);
+    setBorrows(updatedBorrows);
+    saveToStorage('lib_books', updatedBooks);
+    saveToStorage('lib_borrows', updatedBorrows);
+    addLog('İADE_ALMA', `${returnCount} adet kitap toplu olarak iade alındı.`);
+  };
+
+  // Edit Borrow Handler
+  const handleEditBorrow = (updatedBorrow: Borrow) => {
+    const originalBorrow = borrows.find(b => b.id === updatedBorrow.id);
+    if (!originalBorrow) return;
+
+    // Adjust books stock based on active -> returned status changes
+    let updatedBooks = [...books];
+    const wasReturned = originalBorrow.returnDate !== null;
+    const isNowReturned = updatedBorrow.returnDate !== null;
+
+    if (!wasReturned && isNowReturned) {
+      // Transitioned to returned: increase stock
+      updatedBooks = books.map(b => b.id === updatedBorrow.bookId ? { ...b, availableStock: Math.min(b.totalStock, b.availableStock + 1) } : b);
+    } else if (wasReturned && !isNowReturned) {
+      // Transitioned back to active (not returned): decrease stock
+      updatedBooks = books.map(b => b.id === updatedBorrow.bookId ? { ...b, availableStock: Math.max(0, b.availableStock - 1) } : b);
+    }
+
+    const updatedBorrows = borrows.map(b => b.id === updatedBorrow.id ? updatedBorrow : b);
+
+    setBooks(updatedBooks);
+    setBorrows(updatedBorrows);
+    saveToStorage('lib_books', updatedBooks);
+    saveToStorage('lib_borrows', updatedBorrows);
+    addLog('ÖDÜNÇ_DÜZENLEME', `"${updatedBorrow.bookTitle}" ödünç işlemi güncellendi (Üye: ${updatedBorrow.memberName}).`);
+  };
+
+  // Delete Multiple Borrows Handler
+  const handleDeleteBorrows = (borrowIds: string[]) => {
+    // Collect active borrows that are being deleted to restore stock
+    const activeDeletedBorrows = borrows.filter(b => borrowIds.includes(b.id) && b.returnDate === null);
+    
+    // For each active deleted borrow, restore book stock
+    let updatedBooks = [...books];
+    activeDeletedBorrows.forEach(borrow => {
+      updatedBooks = updatedBooks.map(b => b.id === borrow.bookId ? { ...b, availableStock: Math.min(b.totalStock, b.availableStock + 1) } : b);
+    });
+
+    const updatedBorrows = borrows.filter(b => !borrowIds.includes(b.id));
+
+    setBooks(updatedBooks);
+    setBorrows(updatedBorrows);
+    saveToStorage('lib_books', updatedBooks);
+    saveToStorage('lib_borrows', updatedBorrows);
+    addLog('ÖDÜNÇ_SİLME', `${borrowIds.length} adet ödünç verme hareketi silindi.`);
   };
 
   // Global Backup Restore
@@ -283,11 +358,6 @@ export default function App() {
   // Active loan check lists for deletions checks
   const activeBorrowedBookIds = borrows.filter(b => b.returnDate === null).map(b => b.bookId);
 
-  // If license is inactive, show the activation gate
-  if (!license) {
-    return <LicenseGate onActivate={handleActivateLicense} />;
-  }
-
   // Custom login handler to set default tab dynamically based on role
   const handleLogin = (user: User) => {
     setCurrentUser(user);
@@ -319,19 +389,29 @@ export default function App() {
   }
 
   // Active navigation items mapping
-  const navItems = currentUser.role === 'Admin'
-    ? [
-        { id: 'admin_panel', label: 'Yönetici & Lisans', icon: Shield },
-        { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw },
-      ]
-    : [
-        { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
-        { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
-        { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
-        { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
-        { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
-        { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 },
-      ];
+  const getNavItems = () => {
+    const items = [
+      { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
+      { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
+      { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
+      { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
+      { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
+      { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 },
+    ];
+
+    if (currentUser?.role === 'Admin' || currentUser?.role === 'Görevli') {
+      items.push({ id: 'settings', label: 'Sistem Ayarları', icon: Settings });
+    }
+
+    if (currentUser?.role === 'Admin') {
+      items.push({ id: 'admin_panel', label: 'Kullanıcı Yönetimi', icon: Shield });
+      items.push({ id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw });
+    }
+
+    return items;
+  };
+
+  const navItems = getNavItems();
 
   const activePanelTitle = currentUser?.panelTitle || panelTitle;
   const activePanelSubtitle = currentUser?.panelSubtitle || panelSubtitle;
@@ -421,14 +501,46 @@ export default function App() {
               </div>
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300 mt-2 pt-1 border-t border-slate-800/50">
                 <Shield size={13} className="text-primary-400" />
-                <span>Lisans Sürümü</span>
+                <span>Sistem Durumu</span>
               </div>
-              <p className="text-[10px] text-primary-400 mt-0.5 font-mono font-semibold">
-                {license.type} PRO LİSANS
+              <p className="text-[10px] text-emerald-400 mt-0.5 font-mono font-bold uppercase">
+                AKTİF
               </p>
-              <p className="text-[9px] text-slate-500 mt-0.5">
-                Sahibi: {license.ownerName}
-              </p>
+            </div>
+
+            {/* Interactive User Profile Widget */}
+            <div className="flex items-center gap-2.5 px-3 py-2 bg-slate-900/40 border border-slate-700/40 rounded-xl mb-1">
+              <div className="relative group w-9 h-9 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-white overflow-hidden shrink-0">
+                {currentUser?.photo ? (
+                  <img src={currentUser.photo} alt="Profil" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                ) : (
+                  <span className="font-bold text-xs uppercase">{currentUser?.name.charAt(0)}</span>
+                )}
+                {/* File Upload Overlay */}
+                <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity cursor-pointer">
+                  <Camera size={12} className="text-white animate-pulse" />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const reader = new FileReader();
+                        reader.onloadend = () => {
+                          const base64String = reader.result as string;
+                          handleUpdateUserPhoto(base64String);
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-slate-200 truncate">{currentUser?.name}</p>
+                <p className="text-[10px] text-slate-400 truncate font-medium">{currentUser?.role === 'Admin' ? 'Yönetici' : currentUser?.role}</p>
+              </div>
             </div>
 
             <button
@@ -441,14 +553,6 @@ export default function App() {
             >
               <LogOut size={13} />
               Oturumu Kapat ({currentUser?.name.split(' ')[0]})
-            </button>
-
-            <button
-              onClick={handleDeactivateLicense}
-              className="w-full py-2 bg-slate-900/80 hover:bg-rose-950/20 hover:text-rose-400 border border-slate-700 hover:border-rose-900/30 text-slate-400 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <LogOut size={13} />
-              Lisans Deaktive Et
             </button>
           </div>
         </aside>
@@ -478,6 +582,7 @@ export default function App() {
                     members={members}
                     borrows={borrows}
                     license={license}
+                    settings={settings}
                     onNavigate={setActiveTab}
                     onQuickReturn={handleReturn}
                   />
@@ -507,6 +612,9 @@ export default function App() {
                     members={members}
                     onBorrow={handleBorrow}
                     onReturn={handleReturn}
+                    onBulkReturn={handleBulkReturn}
+                    onEditBorrow={handleEditBorrow}
+                    onDeleteBorrows={handleDeleteBorrows}
                   />
                 )}
                 {activeTab === 'scanner' && (
@@ -526,6 +634,7 @@ export default function App() {
                     borrows={borrows}
                     logs={logs}
                     showLogs={currentUser?.role === 'Admin'}
+                    settings={settings}
                   />
                 )}
                 {activeTab === 'backup' && (
@@ -536,6 +645,17 @@ export default function App() {
                     logs={logs}
                     license={license}
                     onRestore={handleRestoreBackup}
+                  />
+                )}
+                {activeTab === 'settings' && (
+                  <SettingsPanel
+                    panelTitle={panelTitle}
+                    panelSubtitle={panelSubtitle}
+                    onChangePanelTitle={handleChangePanelTitle}
+                    themeColor={themeColor}
+                    onChangeTheme={handleChangeTheme}
+                    settings={settings}
+                    onChangeFineRate={handleChangeFineRate}
                   />
                 )}
                 {activeTab === 'admin_panel' && currentUser?.role === 'Admin' && (
@@ -550,6 +670,8 @@ export default function App() {
                     onChangePanelTitle={handleChangePanelTitle}
                     themeColor={themeColor}
                     onChangeTheme={handleChangeTheme}
+                    settings={settings}
+                    onChangeFineRate={handleChangeFineRate}
                   />
                 )}
               </motion.div>
@@ -564,40 +686,6 @@ export default function App() {
           Polimersoft Gelişmiş Kütüphane Otomasyonu tüm hakları saklıdır
         </div>
       </footer>
-
-      {/* Custom Deactivate License Confirm Modal */}
-      {isDeactivateConfirmOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4 relative overflow-hidden text-slate-800">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-amber-500" />
-            <div className="flex items-start gap-3">
-              <div className="p-2 bg-amber-50 text-amber-600 border border-amber-100 rounded-xl">
-                <Shield size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">Lisansı Devre Dışı Bırak</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Sistem lisansını devre dışı bırakmak istediğinize emin misiniz? Lisans etkinleştirme ekranına yönlendirileceksiniz. Mevcut verileriniz silinmeyecektir.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setIsDeactivateConfirmOpen(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
-              >
-                İptal
-              </button>
-              <button
-                onClick={confirmDeactivateLicense}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-sm"
-              >
-                Devre Dışı Bırak
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

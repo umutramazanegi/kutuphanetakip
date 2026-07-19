@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Book, Member, Borrow, LicenseInfo, SystemLog, User } from '../types';
+import { Book, Member, Borrow, LicenseInfo, SystemLog, User, AppSettings } from '../types';
 
 // Valid licenses mapping
 export const VALID_LICENSES: Record<string, { type: LicenseInfo['type']; owner: string; durationDays: number }> = {
   'KUTUPHANE-2026-PRO': { type: 'Pro', owner: 'Umut Ramazan (Geliştirici)', durationDays: 365 },
   'KUTUPHANE-DEMO-ANAHTAR': { type: 'Demo', owner: 'Demo Kullanıcı', durationDays: 30 },
   'LİSANS-STANDART-XYZ': { type: 'Standard', owner: 'Merkez Kütüphane', durationDays: 180 },
-  'KUTUPHANE-KURUMSAL-99': { type: 'Enterprise', owner: 'Milli Kütüphane Vakfı', durationDays: 730 }
+  'POLIMERSOFT-KUTUPHANE-99': { type: 'TAM', owner: 'Polimersoft', durationDays: 1460 }
 };
 
 // Initial Users list
@@ -70,18 +70,23 @@ export function calculateLicenseEndDate(startDateStr: string, duration: '1 Aylı
     return '2036-07-16';
   }
   const date = new Date(startDateStr);
-  const monthsMap = {
-    '1 Aylık': 1,
-    '3 Aylık': 3,
-    '6 Aylık': 6,
-    '12 Aylık': 12
+  // User requested exact day logic (e.g. 3 months = 90 days)
+  const daysMap = {
+    '1 Aylık': 30,
+    '3 Aylık': 90,
+    '6 Aylık': 180,
+    '12 Aylık': 365
   };
-  const monthsToAdd = monthsMap[duration] || 1;
-  date.setMonth(date.getMonth() + monthsToAdd);
+  const daysToAdd = daysMap[duration] || 30;
+  date.setDate(date.getDate() + daysToAdd);
   return date.toISOString().split('T')[0];
 }
 
 // Initial Sample Data
+const INITIAL_SETTINGS: AppSettings = {
+  dailyFineRate: 5.0
+};
+
 const INITIAL_BOOKS: Book[] = [
   {
     id: 'B1',
@@ -281,7 +286,7 @@ export function getDaysDifference(date1Str: string, date2Str: string): number {
 }
 
 // Recalculates delays and fines based on current system date
-export function syncBorrowings(borrows: Borrow[], currentDateStr: string): Borrow[] {
+export function syncBorrowings(borrows: Borrow[], currentDateStr: string, dailyFineRate: number = 5.0): Borrow[] {
   return borrows.map(b => {
     if (b.returnDate) {
       return { ...b, status: 'Returned' };
@@ -291,7 +296,7 @@ export function syncBorrowings(borrows: Borrow[], currentDateStr: string): Borro
       return {
         ...b,
         status: 'Delayed',
-        fine: daysLate * 5.0 // 5 TL per day fine
+        fine: daysLate * dailyFineRate
       };
     } else {
       return {
@@ -312,7 +317,8 @@ export function getStoredData() {
       borrows: INITIAL_BORROWS,
       logs: INITIAL_LOGS,
       license: null,
-      users: INITIAL_USERS
+      users: INITIAL_USERS,
+      settings: INITIAL_SETTINGS
     };
   }
 
@@ -322,17 +328,25 @@ export function getStoredData() {
   const logs = localStorage.getItem('lib_logs');
   const license = localStorage.getItem('lib_license');
   const users = localStorage.getItem('lib_users');
+  const settings = localStorage.getItem('lib_settings');
 
   const parsedBooks = books ? JSON.parse(books) : INITIAL_BOOKS;
   const parsedMembers = members ? JSON.parse(members) : INITIAL_MEMBERS;
   let parsedBorrows = borrows ? JSON.parse(borrows) : INITIAL_BORROWS;
   const parsedLogs = logs ? JSON.parse(logs) : INITIAL_LOGS;
-  const parsedLicense = license ? JSON.parse(license) : null;
+  const parsedLicense = license ? JSON.parse(license) : {
+    key: 'POLIMERSOFT-KUTUPHANE-99',
+    type: 'TAM',
+    ownerName: 'Polimersoft',
+    activationDate: '2026-07-16',
+    expiryDate: '2030-07-16'
+  };
   const parsedUsers = users ? JSON.parse(users) : INITIAL_USERS;
+  const parsedSettings = settings ? JSON.parse(settings) : INITIAL_SETTINGS;
 
   // Sync borrows delay states dynamically
   const todayStr = '2026-07-16'; // Anchor date of execution
-  parsedBorrows = syncBorrowings(parsedBorrows, todayStr);
+  parsedBorrows = syncBorrowings(parsedBorrows, todayStr, parsedSettings.dailyFineRate);
 
   return {
     books: parsedBooks,
@@ -340,7 +354,8 @@ export function getStoredData() {
     borrows: parsedBorrows,
     logs: parsedLogs,
     license: parsedLicense,
-    users: parsedUsers
+    users: parsedUsers,
+    settings: parsedSettings
   };
 }
 

@@ -1,9 +1,7 @@
 {
   "name": "Kütüphane Takip Otomasyonu",
   "description": "Gelişmiş admin paneli, lisans sistemi, üye kaydı, anlık kitap stoğu ve gecikme takibi, detaylı raporlama, barkod tarama desteği ve yedekleme/yükleme özelliklerine sahip kütüphane otomasyonu.",
-  "requestFramePermissions": [
-    "camera"
-  ],
+  "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]

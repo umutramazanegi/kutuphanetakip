@@ -7,8 +7,9 @@ import React, { useState } from 'react';
 import { 
   BarChart3, FileText, Download, Users, TrendingUp, AlertCircle, Search, Calendar, ShieldCheck 
 } from 'lucide-react';
-import { Book, Member, Borrow, SystemLog } from '../types';
+import { Book, Member, Borrow, SystemLog, AppSettings } from '../types';
 import { formatCurrency, formatDate } from '../utils/libraryHelpers';
+import { exportExcelStyled } from '../utils/excelExport';
 
 interface ReportingProps {
   books: Book[];
@@ -16,9 +17,10 @@ interface ReportingProps {
   borrows: Borrow[];
   logs: SystemLog[];
   showLogs?: boolean;
+  settings: AppSettings;
 }
 
-export default function Reporting({ books, members, borrows, logs, showLogs = false }: ReportingProps) {
+export default function Reporting({ books, members, borrows, logs, showLogs = false, settings }: ReportingProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [logFilter, setLogFilter] = useState('All');
 
@@ -60,13 +62,15 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
   const activeFines = borrows.filter(b => b.returnDate === null && b.fine > 0);
   const totalFineTL = activeFines.reduce((sum, b) => sum + b.fine, 0);
 
-  // Export to CSV Generator Helper
+  // Export to Excel Styled Generator Helper
   const exportToCSV = (type: 'books' | 'transactions') => {
     let headers: string[] = [];
     let rows: string[][] = [];
+    let title = '';
     let filename = '';
 
     if (type === 'books') {
+      title = 'Kitap Envanter Raporu';
       headers = ['Kitap ID', 'Kitap Adı', 'Yazar', 'Kategori', 'ISBN', 'Raf', 'Mevcut Stok', 'Toplam Stok'];
       rows = books.map(b => [
         b.id,
@@ -78,8 +82,9 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         b.availableStock.toString(),
         b.totalStock.toString()
       ]);
-      filename = 'Kutuphane_Kitap_Envanteri.csv';
+      filename = 'Kutuphane_Kitap_Envanteri.xls';
     } else {
+      title = 'Ödünç Verme ve İade Hareketleri Raporu';
       headers = ['İşlem ID', 'Kitap Adı', 'Üye Adı', 'Veriliş Tarihi', 'Son Teslim Tarihi', 'İade Tarihi', 'Durum', 'Ceza (TL)'];
       rows = borrows.map(b => [
         b.id,
@@ -91,20 +96,10 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         b.returnDate ? 'İade Edildi' : b.status === 'Delayed' ? 'Gecikmeli' : 'Aktif',
         b.fine.toString()
       ]);
-      filename = 'Kutuphane_Odunc_Islemleri.csv';
+      filename = 'Kutuphane_Odunc_Islemleri.xls';
     }
 
-    // Convert arrays to UTF-8 CSV with BOM for Turkish excel compatibility
-    const csvContent = "\uFEFF" + [headers.join(';'), ...rows.map(r => r.map(cell => `"${cell.replace(/"/g, '""')}"`).join(';'))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', filename);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    exportExcelStyled(title, headers, rows, filename);
   };
 
   // Filter logs
@@ -219,7 +214,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
                   </div>
                   <div className="flex items-center justify-between text-[10px] text-slate-500">
                     <span>Kitap: {item.bookTitle}</span>
-                    <span>Gecikme: {Math.round(item.fine / 5)} gün</span>
+                    <span>Gecikme: {Math.round(item.fine / settings.dailyFineRate)} gün</span>
                   </div>
                 </div>
               ))

@@ -17,12 +17,10 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isExpiredBlock, setIsExpiredBlock] = useState(false);
-
+  
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setIsExpiredBlock(false);
 
     const trimmedEmail = email.trim().toLowerCase();
     const foundUser = users.find(u => u.email.toLowerCase() === trimmedEmail && u.password === password);
@@ -37,7 +35,6 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
     const daysRemaining = getDaysDifference(systemToday, foundUser.licenseEndDate);
 
     if (foundUser.role !== 'Admin' && daysRemaining <= 0) {
-      setIsExpiredBlock(true);
       setError(`Süresi Dolan Kullanıcı Engeli: ${foundUser.name} hesabının lisans süresi ${foundUser.licenseEndDate} tarihinde dolmuştur (${Math.abs(daysRemaining)} gün önce). Sisteme girişiniz otomatik olarak engellenmiştir.`);
       return;
     }
@@ -45,11 +42,17 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
     onLogin(foundUser);
   };
 
-  const fillCredentials = (user: User) => {
-    setEmail(user.email);
-    setPassword(user.password || '');
-    setError(null);
-    setIsExpiredBlock(false);
+  const fillAdmin = () => {
+    const adminUser = users.find(u => u.role === 'Admin');
+    if (adminUser) {
+      setEmail(adminUser.email);
+      setPassword(adminUser.password);
+      setError(null);
+      // Immediate login for "Quick Login" experience
+      setTimeout(() => {
+        onLogin(adminUser);
+      }, 100);
+    }
   };
 
   return (
@@ -71,20 +74,11 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
         </div>
 
         {error && (
-          <div className={`mb-5 p-3 rounded-xl border flex gap-2.5 text-xs ${
-            isExpiredBlock 
-              ? 'bg-rose-500/10 border-rose-500/30 text-rose-300' 
-              : 'bg-amber-500/10 border-amber-500/20 text-amber-300'
-          }`}>
-            <AlertTriangle size={18} className={`shrink-0 mt-0.5 ${isExpiredBlock ? 'text-rose-400' : 'text-amber-400'}`} />
+          <div className="mb-5 p-3 rounded-xl border bg-rose-500/10 border-rose-500/30 text-rose-300 flex gap-2.5 text-xs">
+            <AlertTriangle size={18} className="shrink-0 mt-0.5 text-rose-400" />
             <div className="space-y-1">
-              <span className="font-bold">{isExpiredBlock ? 'Erişim Engellendi (Lisans Aşımı)' : 'Giriş Hatası'}</span>
+              <span className="font-bold">Giriş Hatası</span>
               <p className="leading-relaxed">{error}</p>
-              {isExpiredBlock && (
-                <p className="text-[10px] text-rose-400/80 font-medium">
-                  * Lütfen sistem yöneticisi (Admin) hesabıyla giriş yapıp bu kullanıcının lisans süresini uzatın.
-                </p>
-              )}
             </div>
           </div>
         )}
@@ -131,65 +125,19 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
             Sisteme Giriş Yap
             <ArrowRight size={14} />
           </button>
+
+          <button
+            type="button"
+            onClick={fillAdmin}
+            className="w-full py-2 bg-slate-800/50 hover:bg-slate-800 text-slate-300 font-medium rounded-xl border border-slate-700 hover:border-slate-600 transition-all focus:outline-none active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 text-[11px]"
+          >
+            <ShieldCheck size={14} className="text-primary-400" />
+            Yönetici Hesabı ile Hızlı Giriş
+          </button>
         </form>
 
-        {/* Demo Credentials Helper */}
-        <div className="mt-6 border-t border-slate-800/80 pt-5">
-          <div className="flex items-center gap-1.5 text-slate-300 font-bold text-xs mb-2 uppercase tracking-wider">
-            <Key size={12} className="text-primary-400" />
-            <span>Hazır Demo Hesaplar (Tıkla-Doldur)</span>
-          </div>
-          <p className="text-slate-500 text-[10px] mb-3 leading-relaxed">
-            Sistemi, rolleri ve lisans engellerini hızlıca test etmek için aşağıdaki butonlara tıklayarak alanları doldurabilirsiniz:
-          </p>
-
-          <div className="grid grid-cols-2 gap-2">
-            {users.map((u) => {
-              const systemToday = '2026-07-16';
-              const daysRemaining = getDaysDifference(systemToday, u.licenseEndDate);
-              const isExpired = u.role !== 'Admin' && daysRemaining <= 0;
-
-              return (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => fillCredentials(u)}
-                  className={`p-2 bg-slate-950 hover:bg-slate-900 border text-left rounded-xl transition-all cursor-pointer flex flex-col justify-between h-18 group border-slate-800 hover:border-slate-700`}
-                >
-                  <div className="flex justify-between items-center w-full">
-                    <span className="font-bold text-[10px] text-white truncate max-w-[80px] group-hover:text-primary-400">
-                      {u.name.split(' ')[0]}
-                    </span>
-                    <span className={`px-1 rounded-[4px] text-[8px] font-bold ${
-                      u.role === 'Admin' ? 'bg-primary-500/20 text-primary-400' :
-                      u.role === 'Görevli' ? 'bg-emerald-500/20 text-emerald-400' :
-                      'bg-amber-500/20 text-amber-400'
-                    }`}>
-                      {u.role}
-                    </span>
-                  </div>
-                  <div className="flex flex-col mt-1">
-                    <span className="text-[8px] text-slate-500 font-mono truncate">{u.email}</span>
-                    <div className="flex justify-between items-center mt-0.5">
-                      <span className="text-[8px] text-slate-400">Şifre: <strong className="font-mono">{u.password}</strong></span>
-                      {isExpired ? (
-                        <span className="text-[8px] text-rose-500 font-bold uppercase shrink-0">Engelli 🚫</span>
-                      ) : (
-                        u.role !== 'Admin' && (
-                          <span className="text-[8px] text-emerald-500 shrink-0">{daysRemaining} Gün</span>
-                        )
-                      )}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         <div className="mt-5 text-center text-[10px] text-slate-600 flex items-center justify-center gap-1 select-none">
-          <Info size={11} />
-          <span>Sistem Tarihi: 16 Temmuz 2026 olarak ayarlanmıştır.</span>
+          <span>Polimersoft tüm hakları saklıdır</span>
         </div>
       </div>
     </div>

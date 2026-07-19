@@ -7,7 +7,7 @@ import React from 'react';
 import { 
   BookOpen, Users, Clock, AlertCircle, TrendingUp, Shield, BarChart3, ChevronRight, CheckCircle2, AlertTriangle, ArrowRight 
 } from 'lucide-react';
-import { Book, Member, Borrow, LicenseInfo } from '../types';
+import { Book, Member, Borrow, LicenseInfo, AppSettings } from '../types';
 import { formatCurrency, formatDate } from '../utils/libraryHelpers';
 import { 
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, AreaChart, Area, Cell, PieChart, Pie 
@@ -18,11 +18,12 @@ interface DashboardProps {
   members: Member[];
   borrows: Borrow[];
   license: LicenseInfo | null;
+  settings: AppSettings;
   onNavigate: (tab: string) => void;
   onQuickReturn: (borrowId: string) => void;
 }
 
-export default function Dashboard({ books, members, borrows, license, onNavigate, onQuickReturn }: DashboardProps) {
+export default function Dashboard({ books, members, borrows, license, settings, onNavigate, onQuickReturn }: DashboardProps) {
   // Calculations
   const totalBooksCount = books.reduce((sum, b) => sum + b.totalStock, 0);
   const totalUniqueBooks = books.length;
@@ -69,19 +70,6 @@ export default function Dashboard({ books, members, borrows, license, onNavigate
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Kütüphane Otomasyon Paneli</h1>
           <p className="text-slate-500 text-sm mt-1">Hoş geldiniz, kütüphane envanterinizi ve üye işlemlerinizi anlık izleyin.</p>
         </div>
-        {license && (
-          <div className="flex items-center gap-3 bg-primary-50 border border-primary-100 px-4 py-2.5 rounded-xl">
-            <Shield size={18} className="text-primary-600 shrink-0" />
-            <div className="text-xs">
-              <div className="font-semibold text-slate-700">
-                Lisans Sahibi: <span className="text-primary-600 font-bold">{license.ownerName}</span>
-              </div>
-              <div className="text-slate-500 mt-0.5">
-                {license.type} Sürüm • Bitiş: {formatDate(license.expirationDate)}
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Metrics Grid */}
@@ -114,9 +102,6 @@ export default function Dashboard({ books, members, borrows, license, onNavigate
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold text-slate-800">{totalMembersCount}</span>
             <span className="text-xs text-slate-400">aktif üye</span>
-          </div>
-          <div className="text-[11px] text-slate-500 mt-2">
-            Tüm üye kayıtları KVKK uyumludur
           </div>
         </div>
 
@@ -170,7 +155,7 @@ export default function Dashboard({ books, members, borrows, license, onNavigate
             <span className="text-2xl font-bold text-slate-800">{formatCurrency(totalFinesCount)}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-2">
-            Gecikme başı günlük 5.00 TL uygulanır
+            Gecikme başı günlük {settings.dailyFineRate.toFixed(2)} TL uygulanır
           </div>
         </div>
       </div>
@@ -312,7 +297,7 @@ export default function Dashboard({ books, members, borrows, license, onNavigate
 
                     <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
                       <div>
-                        Gecikme: <span className="text-rose-600 font-semibold">{Math.round(b.fine / 5)} gün</span>
+                        Gecikme: <span className="text-rose-600 font-semibold">{Math.round(b.fine / settings.dailyFineRate)} gün</span>
                       </div>
                       <div>
                         Son Tarih: <span className="text-slate-600">{formatDate(b.dueDate)}</span>

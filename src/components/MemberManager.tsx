@@ -5,10 +5,12 @@
 
 import React, { useState } from 'react';
 import { 
-  Plus, Edit2, Trash2, Search, Users, Phone, Mail, FileText, Check, X, ShieldAlert, UserCheck, UserX 
+  Plus, Edit2, Trash2, Search, Users, Phone, Mail, FileText, Check, X, ShieldAlert, UserCheck, UserX,
+  LayoutGrid, List, Download, Info, Camera
 } from 'lucide-react';
 import { Member, Borrow } from '../types';
 import { formatDate } from '../utils/libraryHelpers';
+import { exportExcelStyled } from '../utils/excelExport';
 
 interface MemberManagerProps {
   members: Member[];
@@ -21,6 +23,22 @@ interface MemberManagerProps {
 export default function MemberManager({ members, borrows, onAddMember, onEditMember, onDeleteMember }: MemberManagerProps) {
   // States
   const [searchTerm, setSearchTerm] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  const handleExportExcel = () => {
+    const headers = ['Üye ID', 'Adı', 'Soyadı', 'TC Kimlik No', 'Telefon', 'E-Posta', 'Kayıt Tarihi', 'Durum'];
+    const rows = filteredMembers.map(m => [
+      m.id,
+      m.name,
+      m.surname,
+      m.tcNo,
+      m.phone,
+      m.email,
+      m.registrationDate,
+      m.status === 'Active' ? 'Aktif' : 'Askıda'
+    ]);
+    exportExcelStyled('Kütüphane Üye Listesi', headers, rows, 'Kutuphane_Uye_Listesi.xls');
+  };
   
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -33,6 +51,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'Active' | 'Suspended'>('Active');
+  const [photo, setPhoto] = useState('');
 
   // Custom alert and dialog states
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
@@ -47,6 +66,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
     setPhone('');
     setEmail('');
     setStatus('Active');
+    setPhoto('');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -59,6 +79,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
     setPhone(member.phone);
     setEmail(member.email);
     setStatus(member.status);
+    setPhoto(member.photo || '');
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -85,7 +106,8 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
         tcNo,
         phone,
         email,
-        status
+        status,
+        photo
       };
       onEditMember(updated);
     } else {
@@ -105,7 +127,8 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
         phone,
         email,
         registrationDate: new Date().toISOString().split('T')[0],
-        status
+        status,
+        photo
       };
       onAddMember(newMember);
     }
@@ -127,142 +150,282 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
     <div id="member-manager-wrapper" className="space-y-6">
       {/* Search and Actions */}
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div className="relative flex-1 w-full max-w-md">
-          <Search size={18} className="absolute left-3.5 top-2.5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="İsim, Soyisim, TC veya E-posta ile Üye Ara..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm outline-none focus:ring-2 focus:ring-primary-500 text-slate-800"
-          />
+        <div className="flex items-center gap-4 flex-1 w-full max-w-2xl">
+          <div className="relative flex-1">
+            <Search size={18} className="absolute left-3.5 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="İsim, Soyisim, TC veya E-posta ile Üye Ara..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm outline-none focus:ring-2 focus:ring-primary-500 text-slate-800"
+            />
+          </div>
+
+          <div className="hidden sm:flex bg-slate-100 p-1 rounded-lg">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`px-3 py-1.5 rounded-md text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                viewMode === 'grid' ? 'bg-white text-primary-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <LayoutGrid size={13} />
+              Izgara
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 rounded-md text-[10px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                viewMode === 'list' ? 'bg-white text-primary-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <List size={13} />
+              Liste
+            </button>
+          </div>
         </div>
 
-        <button
-          onClick={handleOpenAddModal}
-          className="w-full sm:w-auto px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-sm"
-        >
-          <Plus size={16} />
-          Yeni Üye Kaydet
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <button
+            onClick={handleExportExcel}
+            className="w-full sm:w-auto px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-xs"
+          >
+            <Download size={15} />
+            Excel İndir
+          </button>
+          <button
+            onClick={handleOpenAddModal}
+            className="w-full sm:w-auto px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-sm"
+          >
+            <Plus size={16} />
+            Yeni Üye Kaydet
+          </button>
+        </div>
       </div>
 
-      {/* Member Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredMembers.map(member => {
-          // Calculate active borrowings
-          const memberBorrows = borrows.filter(b => b.memberId === member.id && b.returnDate === null);
-          const activeLoanCount = memberBorrows.length;
-          const hasOverdue = memberBorrows.some(b => b.status === 'Delayed');
+      {/* Member Display Area */}
+      {viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredMembers.map(member => {
+            const memberBorrows = borrows.filter(b => b.memberId === member.id && b.returnDate === null);
+            const activeLoanCount = memberBorrows.length;
+            const hasOverdue = memberBorrows.some(b => b.status === 'Delayed');
 
-          return (
-            <div 
-              key={member.id} 
-              className="bg-white border border-slate-200 hover:border-primary-300 hover:shadow-md rounded-2xl p-5 shadow-sm transition-all flex flex-col justify-between gap-4 relative group"
-            >
-              {/* Card Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2.5 rounded-xl border font-bold text-sm ${
-                    member.status === 'Suspended'
-                      ? 'bg-rose-50 text-rose-700 border-rose-100'
-                      : 'bg-primary-50 text-primary-700 border-primary-100'
-                  }`}>
-                    {member.name[0]}{member.surname[0]}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      {member.name} {member.surname}
-                    </h3>
-                    <p className="text-[10px] text-primary-600 font-mono tracking-wider">TC: {member.tcNo}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 opacity-80 md:opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button
-                    onClick={() => handleOpenEditModal(member)}
-                    className="p-1.5 bg-slate-50 border border-slate-200 hover:border-primary-500 hover:text-primary-600 rounded-lg text-slate-500 transition-all cursor-pointer"
-                    title="Üye Bilgilerini Düzenle"
-                  >
-                    <Edit2 size={13} />
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (activeLoanCount > 0) {
-                        setAlertMessage('Bu üyenin üzerinde henüz teslim edilmemiş kitaplar bulunmaktadır. Üyelik kaydı silinemez!');
-                      } else {
-                        setMemberToDelete(member);
-                      }
-                    }}
-                    className={`p-1.5 bg-slate-50 border border-slate-200 rounded-lg transition-all cursor-pointer ${
-                      activeLoanCount > 0 
-                        ? 'text-slate-300 cursor-not-allowed hover:bg-slate-50' 
-                        : 'hover:border-rose-500 hover:text-rose-600'
-                    }`}
-                    title={activeLoanCount > 0 ? 'Ödünç kitapları varken silinemez' : 'Üyeyi Sil'}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Status and Borrow stats */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Üyelik Durumu</div>
-                  <div className="mt-1 flex items-center justify-center gap-1">
-                    {member.status === 'Active' ? (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-[10px] font-bold">
-                        <UserCheck size={10} /> Aktif
-                      </span>
+            return (
+              <div 
+                key={member.id} 
+                className="bg-white border border-slate-200 hover:border-primary-300 hover:shadow-md rounded-2xl p-5 shadow-sm transition-all flex flex-col justify-between gap-4 relative group"
+              >
+                {/* Card Header */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    {member.photo ? (
+                      <div className="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-slate-200">
+                        <img src={member.photo} alt="Profil" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      </div>
                     ) : (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[10px] font-bold">
-                        <UserX size={10} /> Askıda
+                      <div className={`p-2.5 rounded-xl border font-bold text-sm shrink-0 ${
+                        member.status === 'Suspended'
+                          ? 'bg-rose-50 text-rose-700 border-rose-100'
+                          : 'bg-primary-50 text-primary-700 border-primary-100'
+                      }`}>
+                        {member.name[0]}{member.surname[0]}
+                      </div>
+                    )}
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        {member.name} {member.surname}
+                      </h3>
+                      <p className="text-[10px] text-primary-600 font-mono tracking-wider">TC: {member.tcNo}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 opacity-80 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => handleOpenEditModal(member)}
+                      className="p-1.5 bg-slate-50 border border-slate-200 hover:border-primary-500 hover:text-primary-600 rounded-lg text-slate-500 transition-all cursor-pointer"
+                      title="Üye Bilgilerini Düzenle"
+                    >
+                      <Edit2 size={13} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (activeLoanCount > 0) {
+                          setAlertMessage('Bu üyenin üzerinde henüz teslim edilmemiş kitaplar bulunmaktadır. Üyelik kaydı silinemez!');
+                        } else {
+                          setMemberToDelete(member);
+                        }
+                      }}
+                      className={`p-1.5 bg-slate-50 border border-slate-200 rounded-lg transition-all cursor-pointer ${
+                        activeLoanCount > 0 
+                          ? 'text-slate-300 cursor-not-allowed hover:bg-slate-50' 
+                          : 'hover:border-rose-500 hover:text-rose-600'
+                      }`}
+                      title={activeLoanCount > 0 ? 'Ödünç kitapları varken silinemez' : 'Üyeyi Sil'}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Status and Borrow stats */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Üyelik Durumu</div>
+                    <div className="mt-1 flex items-center justify-center gap-1">
+                      {member.status === 'Active' ? (
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-[10px] font-bold">
+                          <UserCheck size={10} /> Aktif
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[10px] font-bold">
+                          <UserX size={10} /> Askıda
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Ödünç Kitaplar</div>
+                    <div className="mt-1 flex items-center justify-center gap-1.5">
+                      <span className={`text-xs font-bold ${activeLoanCount > 0 ? (hasOverdue ? 'text-rose-600' : 'text-primary-600') : 'text-slate-500'}`}>
+                        {activeLoanCount} Adet
                       </span>
-                    )}
+                      {hasOverdue && (
+                        <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping" title="Gecikmeli kitap var!" />
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
-                  <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Ödünç Kitaplar</div>
-                  <div className="mt-1 flex items-center justify-center gap-1.5">
-                    <span className={`text-xs font-bold ${activeLoanCount > 0 ? (hasOverdue ? 'text-rose-600' : 'text-primary-600') : 'text-slate-500'}`}>
-                      {activeLoanCount} Adet
-                    </span>
-                    {hasOverdue && (
-                      <span className="w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping" title="Gecikmeli kitap var!" />
-                    )}
+                {/* Contact Information */}
+                <div className="space-y-1.5 border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <Phone size={13} className="text-slate-400" />
+                    <span className="font-medium">{member.phone}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-slate-600 truncate">
+                    <Mail size={13} className="text-slate-400" />
+                    <span className="font-medium truncate" title={member.email}>{member.email}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                    <FileText size={12} />
+                    <span>Kayıt Tarihi: {formatDate(member.registrationDate)}</span>
                   </div>
                 </div>
               </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Üye Bilgileri</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">TC No</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">İletişim</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Durum</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Ödünç</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">İşlemler</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {filteredMembers.map(member => {
+                  const memberBorrows = borrows.filter(b => b.memberId === member.id && b.returnDate === null);
+                  const activeLoanCount = memberBorrows.length;
+                  const hasOverdue = memberBorrows.some(b => b.status === 'Delayed');
 
-              {/* Contact Information */}
-              <div className="space-y-1.5 border-t border-slate-100 pt-3">
-                <div className="flex items-center gap-2 text-xs text-slate-600">
-                  <Phone size={13} className="text-slate-400" />
-                  <span className="font-medium">{member.phone}</span>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-slate-600 truncate">
-                  <Mail size={13} className="text-slate-400" />
-                  <span className="font-medium truncate" title={member.email}>{member.email}</span>
-                </div>
-                <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                  <FileText size={12} />
-                  <span>Kayıt Tarihi: {formatDate(member.registrationDate)}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-
-        {filteredMembers.length === 0 && (
-          <div className="col-span-full py-16 flex flex-col items-center justify-center text-slate-400">
-            <Users size={48} className="text-slate-300 mb-3" />
-            <p className="text-sm font-semibold text-slate-600">Üye Bulunamadı</p>
-            <p className="text-xs text-slate-400 mt-1">Arama terimlerinize uyan bir üye kaydı bulunmamaktadır.</p>
+                  return (
+                    <tr key={member.id} className="hover:bg-slate-50/50 transition-colors group">
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-3">
+                          {member.photo ? (
+                            <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 border border-slate-200">
+                              <img src={member.photo} alt="Profil" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                            </div>
+                          ) : (
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-[11px] border shrink-0 ${
+                              member.status === 'Suspended'
+                                ? 'bg-rose-50 text-rose-700 border-rose-100'
+                                : 'bg-primary-50 text-primary-700 border-primary-100'
+                            }`}>
+                              {member.name[0]}{member.surname[0]}
+                            </div>
+                          )}
+                          <div>
+                            <div className="text-sm font-bold text-slate-800">{member.name} {member.surname}</div>
+                            <div className="text-[10px] text-slate-400">Kayıt: {formatDate(member.registrationDate)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 font-mono text-[11px] text-slate-600">{member.tcNo}</td>
+                      <td className="px-6 py-4">
+                        <div className="text-[11px] text-slate-700 font-medium">{member.phone}</div>
+                        <div className="text-[10px] text-slate-400 truncate max-w-[150px]">{member.email}</div>
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        {member.status === 'Active' ? (
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-[9px] font-bold">
+                            Aktif
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[9px] font-bold">
+                            Askıda
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <span className={`text-[11px] font-bold ${activeLoanCount > 0 ? (hasOverdue ? 'text-rose-600' : 'text-primary-600') : 'text-slate-400'}`}>
+                            {activeLoanCount}
+                          </span>
+                          {hasOverdue && <span className="w-1 h-1 bg-rose-500 rounded-full" />}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => handleOpenEditModal(member)}
+                            className="p-1.5 text-slate-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-all cursor-pointer"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (activeLoanCount > 0) {
+                                setAlertMessage('Bu üyenin üzerinde henüz teslim edilmemiş kitaplar bulunmaktadır. Üyelik kaydı silinemez!');
+                              } else {
+                                setMemberToDelete(member);
+                              }
+                            }}
+                            className={`p-1.5 rounded-lg transition-all ${
+                              activeLoanCount > 0 
+                                ? 'text-slate-200 cursor-not-allowed' 
+                                : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer'
+                            }`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {filteredMembers.length === 0 && (
+        <div className="py-16 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-200 rounded-2xl">
+          <Users size={48} className="text-slate-300 mb-3" />
+          <p className="text-sm font-semibold text-slate-600">Üye Bulunamadı</p>
+          <p className="text-xs text-slate-400 mt-1">Arama terimlerinize uyan bir üye kaydı bulunmamaktadır.</p>
+        </div>
+      )}
+
 
       {/* Enroll / Edit Modal */}
       {isModalOpen && (
@@ -290,6 +453,16 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   <span>{formError}</span>
                 </div>
               )}
+              
+              {!editingMember && (
+                <div className="p-3 bg-sky-50 border border-sky-100 rounded-xl flex gap-2 text-[11px] text-sky-800 animate-fade-in leading-relaxed">
+                  <Info size={16} className="shrink-0 text-sky-500 mt-0.5" />
+                  <span>
+                    <strong>Bilgilendirme:</strong> Yeni kaydolan üyelere sistem tarafından otomatik kitap atanmaz. Kitap ödünç verme ve iade tanımlama işlemlerini daha sonra üstteki <strong>Ödünç & İade</strong> menüsünden kendiniz manuel olarak gerçekleştirebilirsiniz.
+                  </span>
+                </div>
+              )}
+
               {editingMember && (
                 <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl flex gap-2 text-xs text-amber-700">
                   <ShieldAlert size={16} className="shrink-0 text-amber-500" />
@@ -298,6 +471,50 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   </span>
                 </div>
               )}
+
+              {/* Member Profile Photo Upload */}
+              <div className="flex flex-col items-center justify-center bg-slate-50 border border-slate-200/60 p-4 rounded-xl space-y-2">
+                <div className="relative group w-20 h-20 rounded-full bg-slate-200 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
+                  {photo ? (
+                    <img src={photo} alt="Üye Profil Fotoğrafı" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-slate-400">
+                      <Camera size={24} />
+                      <span className="text-[9px] font-bold mt-1 uppercase">FOTOĞRAF</span>
+                    </div>
+                  )}
+                  {/* Overlay upload */}
+                  <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity cursor-pointer text-white">
+                    <Camera size={16} />
+                    <span className="text-[8px] font-semibold mt-1">Yükle/Değiştir</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            setPhoto(reader.result as string);
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                {photo && (
+                  <button
+                    type="button"
+                    onClick={() => setPhoto('')}
+                    className="text-[10px] text-rose-500 font-bold hover:underline"
+                  >
+                    Fotoğrafı Kaldır
+                  </button>
+                )}
+                <p className="text-[9px] text-slate-400 text-center">Fotoğraf yüklemek veya değiştirmek için daireye tıklayın.</p>
+              </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
