@@ -110,7 +110,7 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
           <div>
             <h2 className="text-xl font-display font-bold text-slate-800 flex items-center gap-2">
               <Tag className="text-primary-500" size={24} />
-              Raf Etiketleri Yazdır
+              Raf Etiketleri PDF Oluşturucu
             </h2>
             <p className="text-xs text-slate-500 font-medium">Fiziksel raflarınız için konum etiketleri oluşturun</p>
           </div>

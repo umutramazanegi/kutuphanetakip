@@ -9,10 +9,16 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        'html2canvas': 'html2canvas-pro',
       },
     },
     server: {
-      allowedHosts: ['kutuphane.polimersoft.com', 'kitap.polimersoft.com'],
+      allowedHosts: [
+        'kitap.polimersoft.com',
+        'kutuphane.polimersoft.com',
+        'localhost',
+        '0.0.0.0'
+      ],
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

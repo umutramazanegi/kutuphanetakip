@@ -183,7 +183,17 @@ const API_URL = '/api';
 export async function fetchAllData() {
   try {
     const response = await fetch(`${API_URL}/data`);
-    if (!response.ok) throw new Error('API request failed');
+    if (!response.ok) {
+      console.warn(`API responded with status: ${response.status}`);
+      throw new Error('API request failed');
+    }
+    
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      console.warn('API returned non-JSON response, falling back to local storage');
+      return getStoredData();
+    }
+
     return await response.json();
   } catch (err) {
     console.error('Error fetching data from API:', err);

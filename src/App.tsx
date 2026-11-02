@@ -560,7 +560,9 @@ export default function App() {
 
   // Active navigation items mapping
   const getNavItems = () => {
-    const role = currentUser?.role;
+    // Normalizasyon: Boşlukları temizle ve tip kontrolü yap
+    const rawRole = currentUser?.role || '';
+    const role = rawRole.trim();
     
     // Base items for all authenticated users
     const items = [
@@ -568,30 +570,34 @@ export default function App() {
     ];
 
     // Management items for Admin and Officers
-    if (role === 'Admin' || role === 'Görevli') {
+    const isAdmin = role === 'Admin';
+    const isStaff = role === 'Görevli';
+    const isCustomer = role === 'Müşteri';
+
+    if (isAdmin || isStaff) {
       items.push(
         { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
-        { id: 'shelves', label: 'Raf Etiketleri', icon: MapPin },
+        { id: 'shelves', label: 'Raf Etiketleri (PDF)', icon: MapPin },
         { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
         { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
         { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
-        { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 }
+        { id: 'reporting', label: 'Raporlama ve Analiz', icon: BarChart3 }
       );
     }
 
     // Customer specific portal
-    if (role === 'Müşteri') {
+    if (isCustomer) {
       items.push({ id: 'customer_portal', label: 'Müşteri Kartım', icon: UserCheck });
     }
 
     // Settings and Backup are visible to all (BackupRestore component handles internal restrictions)
     items.push(
       { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
-      { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw }
+      { id: 'backup', label: 'Yedekleme & Geri Yükleme', icon: RefreshCw }
     );
 
     // Admin Panel only for Admins
-    if (role === 'Admin') {
+    if (isAdmin) {
       items.push({ id: 'admin_panel', label: 'Kullanıcı Yönetimi', icon: Shield });
     }
 

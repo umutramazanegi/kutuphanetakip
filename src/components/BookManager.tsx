@@ -884,7 +884,7 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               <div className="text-center text-xs text-slate-400 flex items-center gap-1.5 select-none no-print">
                 <span>Sayfa Önizleme (A4 Ölçekli)</span>
                 <span>•</span>
-                <span>Yazdırırken "Arka plan grafikleri" seçeneğini aktif etmeyi unutmayın.</span>
+                <span>PDF oluştururken "Arka plan grafikleri" seçeneğinin tarayıcıda açık olduğundan emin olun.</span>
               </div>
               
               {/* Actual Printable Page Component */}
@@ -922,7 +922,7 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                       return (
                         <div style={{ gridColumn: '1 / -1', padding: '100px 0', textAlign: 'center', color: '#94a3b8' }}>
                           <BarcodeIcon size={48} style={{ margin: '0 auto 12px' }} />
-                          <p style={{ fontSize: '14px', fontWeight: 'bold', color: '#475569' }}>Yazdırılacak Barkod Yok</p>
+                          <p style={{ fontSize: '14px', fontWeight: 'bold', color: '#475569' }}>Listede Barkod Yok</p>
                           <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>Geri dönüp listenizden kitap seçin.</p>
                         </div>
                       );

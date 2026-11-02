@@ -56,7 +56,7 @@ export default function BackupRestore({
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const isAdmin = currentUser.role === 'Admin';
+  const isAdmin = currentUser.role.trim() === 'Admin';
   const today = new Date().toISOString().split('T')[0];
 
   // Backup ONLY current user's panel (Settings, appearance, personal activity & loans)

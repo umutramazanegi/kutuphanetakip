@@ -17,9 +17,15 @@ const port = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 
+// Request logging middleware - MOVED TO TOP
+app.use((req, res, next) => {
+  console.log(`${new Date().toISOString()} - ${req.method} ${req.url}`);
+  next();
+});
+
 // MSSQL Configuration
 const dbConfig: sql.config = {
-  user: process.env.DB_USER || 'istoc_user',
+  user: process.env.DB_USER || 'user_istoc',
   password: process.env.DB_PASSWORD || 'Matematik.1',
   server: process.env.DB_SERVER || '213.142.148.209',
   database: process.env.DB_NAME || 'istoc',
@@ -370,9 +376,15 @@ app.put('/api/users/:id', async (req, res) => {
 // Vite Integration
 async function setupVite() {
   if (process.env.NODE_ENV === 'production') {
-    app.use(express.static(path.join(__dirname, 'dist')));
+    const distPath = path.join(__dirname, 'dist');
+    console.log(`📂 Serving static files from: ${distPath}`);
+    app.use(express.static(distPath));
     app.get('*', (req, res) => {
-      res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+      // Don't serve index.html for API routes that didn't match
+      if (req.url.startsWith('/api/')) {
+        return res.status(404).json({ error: 'API route not found' });
+      }
+      res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
     const vite = await createViteServer({
@@ -383,14 +395,22 @@ async function setupVite() {
   }
 }
 
-const server = app.listen(port, () => {
-  console.log(`🚀 Server running at http://localhost:${port}`);
-  connectDB().then(() => {
-    setupVite().then(() => {
-      console.log('✅ Vite middleware / static files initialized');
+async function startServer() {
+  try {
+    await connectDB();
+    await setupVite();
+    
+    app.listen(port, '0.0.0.0', () => {
+      console.log(`🚀 Server running at http://0.0.0.0:${port}`);
+      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
     });
-  });
-});
+  } catch (err) {
+    console.error('💥 Failed to start server:', err);
+    process.exit(1);
+  }
+}
+
+startServer();
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
