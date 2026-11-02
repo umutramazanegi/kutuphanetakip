@@ -208,31 +208,51 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
       {/* PDF View (Hidden visually, used for PDF generation) */}
       <div 
         ref={printRef} 
-        className="hidden bg-white p-8 absolute top-0 left-0 w-[210mm] z-[-1]"
+        className="hidden absolute top-0 left-0 w-[210mm] z-[-1]"
         style={{ 
           color: '#000000', 
           backgroundColor: '#ffffff',
-          fontFamily: 'sans-serif'
+          padding: '40px'
         }}
       >
-        <div className="grid grid-cols-2 gap-6" style={{ color: '#000000' }}>
+        <div 
+          style={{ 
+            display: 'grid', 
+            gridTemplateColumns: 'repeat(2, 1fr)', 
+            gap: '24px',
+            color: '#000000'
+          }}
+        >
           {selectedShelves.map((shelf, index) => (
             <div 
               key={index} 
-              className="border-2 border-black p-6 text-center rounded-xl break-inside-avoid flex flex-col items-center justify-center min-h-[150px] relative overflow-hidden"
-              style={{ pageBreakInside: 'avoid', borderColor: '#000000', color: '#000000' }}
+              style={{ 
+                border: '2px solid #000000',
+                padding: '24px',
+                textAlign: 'center',
+                borderRadius: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: '150px',
+                position: 'relative',
+                overflow: 'hidden',
+                backgroundColor: '#ffffff',
+                color: '#000000'
+              }}
             >
-              <div className="absolute top-0 left-0 w-full h-2 bg-black" style={{ backgroundColor: '#000000' }}></div>
-              <div className="text-[11px] font-black uppercase tracking-[0.2em] mb-3 text-black border-b-2 border-black pb-1 w-full" style={{ borderBottomColor: '#000000', color: '#000000' }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '8px', backgroundColor: '#000000' }}></div>
+              <div style={{ fontSize: '11px', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.2em', marginBottom: '12px', color: '#000000', borderBottom: '2px solid #000000', paddingBottom: '4px', width: '100%' }}>
                 KÜTÜPHANE KONUMU
               </div>
-              <div className="text-4xl font-black text-black my-2" style={{ color: '#000000' }}>
+              <div style={{ fontSize: '36px', fontWeight: '900', color: '#000000', margin: '8px 0' }}>
                 {shelf}
               </div>
-              <div className="text-[10px] text-black mt-4 font-bold tracking-tight" style={{ color: '#000000' }}>
+              <div style={{ fontSize: '10px', color: '#000000', marginTop: '16px', fontWeight: 'bold' }}>
                 POLİMSERSOF KÜTÜPHANE OTOMASYONU
               </div>
-              <div className="absolute bottom-0 right-0 p-1 bg-black text-white text-[8px] font-bold" style={{ backgroundColor: '#000000', color: '#ffffff' }}>
+              <div style={{ position: 'absolute', bottom: 0, right: 0, padding: '4px', backgroundColor: '#000000', color: '#ffffff', fontSize: '8px', fontWeight: 'bold' }}>
                 RAF ETİKETİ
               </div>
             </div>

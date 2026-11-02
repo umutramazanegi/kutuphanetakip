@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { Book } from '../types';
 import { exportExcelStyled } from '../utils/excelExport';
+import * as htmlToImage from 'html-to-image';
+import { jsPDF } from 'jspdf';
 
 interface BookManagerProps {
   books: Book[];
@@ -106,7 +108,9 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isPrintWizardOpen, setIsPrintWizardOpen] = useState(false);
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+  const printRef = React.useRef<HTMLDivElement>(null);
 
   // Form states
   const [title, setTitle] = useState('');
@@ -232,6 +236,38 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
       onAddBook(newBook);
     }
     setIsModalOpen(false);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!printRef.current) return;
+    setIsGeneratingPdf(true);
+    try {
+      const element = printRef.current;
+      const imgData = await htmlToImage.toPng(element, {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff'
+      });
+      
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+      
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const img = new Image();
+      img.src = imgData;
+      await new Promise((resolve) => { img.onload = resolve; });
+      const pdfHeight = (img.height * pdfWidth) / img.width;
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save('kitap-barkodlari.pdf');
+    } catch (error) {
+      console.error('PDF oluşturulurken hata:', error);
+      alert('PDF oluşturulurken bir hata oluştu.');
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   // Filter books
@@ -816,10 +852,18 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
 
             <div className="flex flex-col gap-2 pt-6 border-t border-slate-100 mt-6 md:mt-0">
               <button
-                onClick={() => window.print()}
-                className="w-full py-3 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                onClick={handleDownloadPdf}
+                disabled={isGeneratingPdf}
+                className={`w-full py-3 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${
+                  isGeneratingPdf ? 'bg-slate-400 cursor-not-allowed' : 'bg-primary-600 hover:bg-primary-700 cursor-pointer active:scale-95'
+                }`}
               >
-                <BarcodeIcon size={14} /> Yazdır / PDF Kaydet
+                {isGeneratingPdf ? (
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <BarcodeIcon size={14} />
+                )}
+                {isGeneratingPdf ? 'PDF Hazırlanıyor...' : 'PDF Olarak İndir'}
               </button>
               <button
                 onClick={() => setIsPrintWizardOpen(false)}
@@ -842,8 +886,9 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               {/* Actual Printable Page Component */}
               <div 
                 id="a4-print-sheet" 
+                ref={printRef}
                 className="bg-white text-slate-800 shadow-2xl border border-slate-300 w-full max-w-[210mm] min-h-[297mm] p-[10mm] box-border rounded-lg relative transition-all"
-                style={{ minHeight: '297mm' }}
+                style={{ minHeight: '297mm', color: '#000000', backgroundColor: '#ffffff' }}
               >
                 <div className={`grid gap-[4mm] ${
                   printCols === 2 ? 'grid-cols-2' : 
