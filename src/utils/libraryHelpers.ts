@@ -366,7 +366,7 @@ export async function updateUserInDB(id: string, user: User) {
   }
 }
 
-// Local Storage Loaders (Keeping for legacy if needed, but mostly unused now)
+// Local Storage Loaders
 export function getStoredData() {
   return {
     books: INITIAL_BOOKS,

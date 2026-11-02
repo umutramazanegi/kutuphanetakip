@@ -887,13 +887,24 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               <div 
                 id="a4-print-sheet" 
                 ref={printRef}
-                className="bg-white text-slate-800 shadow-2xl border border-slate-300 w-full max-w-[210mm] min-h-[297mm] p-[10mm] box-border rounded-lg relative transition-all"
-                style={{ minHeight: '297mm', color: '#000000', backgroundColor: '#ffffff' }}
+                className="bg-white"
+                style={{ 
+                  width: '210mm',
+                  minHeight: '297mm', 
+                  padding: '10mm',
+                  boxSizing: 'border-box',
+                  backgroundColor: '#ffffff',
+                  color: '#000000',
+                  position: 'relative'
+                }}
               >
-                <div className={`grid gap-[4mm] ${
-                  printCols === 2 ? 'grid-cols-2' : 
-                  printCols === 3 ? 'grid-cols-3' : 'grid-cols-4'
-                }`}>
+                <div 
+                  style={{ 
+                    display: 'grid', 
+                    gridTemplateColumns: `repeat(${printCols}, 1fr)`,
+                    gap: '4mm'
+                  }}
+                >
                   {(() => {
                     const selectedList = books.filter(b => selectedBookIds.includes(b.id));
                     const printItems: Book[] = [];
@@ -905,10 +916,10 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
 
                     if (printItems.length === 0) {
                       return (
-                        <div className="col-span-full py-24 flex flex-col items-center justify-center text-slate-400">
-                          <BarcodeIcon size={48} className="text-slate-300 mb-3" />
-                          <p className="text-sm font-semibold text-slate-600">Yazdırılacak Barkod Yok</p>
-                          <p className="text-xs text-slate-400 mt-1">Geri dönüp listenizden kitap seçin.</p>
+                        <div style={{ gridColumn: '1 / -1', padding: '100px 0', textAlign: 'center', color: '#94a3b8' }}>
+                          <BarcodeIcon size={48} style={{ margin: '0 auto 12px' }} />
+                          <p style={{ fontSize: '14px', fontWeight: 'bold', color: '#475569' }}>Yazdırılacak Barkod Yok</p>
+                          <p style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>Geri dönüp listenizden kitap seçin.</p>
                         </div>
                       );
                     }
@@ -916,21 +927,55 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                     return printItems.map((book, idx) => (
                       <div 
                         key={idx} 
-                        className={`flex flex-col items-center justify-between border border-slate-200 rounded text-center bg-white ${
-                          labelPadding === 'sm' ? 'p-1' : labelPadding === 'lg' ? 'p-3' : 'p-2'
-                        } h-[34mm] box-border overflow-hidden`}
+                        style={{ 
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '4px',
+                          textAlign: 'center',
+                          backgroundColor: '#ffffff',
+                          padding: labelPadding === 'sm' ? '4px' : labelPadding === 'lg' ? '12px' : '8px',
+                          height: '34mm',
+                          boxSizing: 'border-box',
+                          overflow: 'hidden'
+                        }}
                       >
                         {showMetadata && (
-                          <div className="w-full">
-                            <div className="text-[9px] font-bold text-slate-800 truncate leading-tight w-full" title={book.title}>
+                          <div style={{ width: '100%' }}>
+                            <div 
+                              style={{ 
+                                fontSize: '9px', 
+                                fontWeight: 'bold', 
+                                color: '#000000', 
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                lineHeight: '1.2',
+                                width: '100%'
+                              }} 
+                              title={book.title}
+                            >
                               {book.title}
                             </div>
-                            <div className="text-[7px] text-slate-500 truncate leading-none mt-0.5 w-full">
+                            <div 
+                              style={{ 
+                                fontSize: '7px', 
+                                color: '#64748b', 
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                lineHeight: '1',
+                                marginTop: '2px',
+                                width: '100%'
+                              }}
+                            >
                               {book.author}
                             </div>
                           </div>
                         )}
-                        <div className="w-full flex-1 flex items-center justify-center">
+                        <div style={{ width: '100%', flex: '1', display: 'flex', alignItems: 'center', justifyItems: 'center' }}>
                           <Barcode value={book.isbn} />
                         </div>
                       </div>

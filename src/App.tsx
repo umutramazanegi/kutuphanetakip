@@ -551,7 +551,7 @@ export default function App() {
     const items = [];
 
     // Role-based navigation
-    if (currentUser?.role === 'Admin' || currentUser?.role === 'Görevli') {
+    if (currentUser?.role !== 'Müşteri') {
       items.push(
         { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
         { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
@@ -563,9 +563,7 @@ export default function App() {
         { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
         { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw }
       );
-    }
-
-    if (currentUser?.role === 'Müşteri') {
+    } else {
       items.push({ id: 'dashboard', label: 'Genel Bakış', icon: LayoutDashboard });
       items.push({ id: 'customer_portal', label: 'Müşteri Kartım', icon: UserCheck });
       items.push({ id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw });
