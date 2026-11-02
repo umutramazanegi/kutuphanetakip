@@ -41,8 +41,8 @@ export function Barcode({ value }: { value: string }) {
   bars.push(true, false, true); // End guard
 
   return (
-    <div className="flex flex-col items-center p-2.5 bg-white rounded-lg border border-slate-200">
-      <svg width="180" height="48" viewBox="0 0 180 48" className="w-full h-12">
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '10px', backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+      <svg width="180" height="48" viewBox="0 0 180 48" style={{ width: '100%', height: '48px' }}>
         <rect width="100%" height="100%" fill="#ffffff" />
         <g transform="translate(10, 2)">
           {bars.map((isBlack, index) => {
@@ -243,10 +243,14 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
     setIsGeneratingPdf(true);
     try {
       const element = printRef.current;
+      element.style.display = 'block';
+      
       const imgData = await htmlToImage.toPng(element, {
         pixelRatio: 2,
         backgroundColor: '#ffffff'
       });
+      
+      element.style.display = 'none';
       
       const pdf = new jsPDF({
         orientation: 'portrait',
@@ -887,8 +891,8 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               <div 
                 id="a4-print-sheet" 
                 ref={printRef}
-                className="bg-white"
                 style={{ 
+                  display: 'none',
                   width: '210mm',
                   minHeight: '297mm', 
                   padding: '10mm',

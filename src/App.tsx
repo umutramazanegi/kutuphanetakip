@@ -31,13 +31,13 @@ import ShelfLabelPrinter from './components/ShelfLabelPrinter';
 
 export default function App() {
   // Database States
-  const [books, setBooks] = useState<Book[]>(() => getStoredData().books);
-  const [members, setMembers] = useState<Member[]>(() => getStoredData().members);
-  const [borrows, setBorrows] = useState<Borrow[]>(() => getStoredData().borrows);
-  const [logs, setLogs] = useState<SystemLog[]>(() => getStoredData().logs);
-  const [license, setLicense] = useState<LicenseInfo | null>(() => getStoredData().license);
-  const [users, setUsers] = useState<User[]>(() => getStoredData().users);
-  const [settings, setSettings] = useState<AppSettings>(() => getStoredData().settings);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [borrows, setBorrows] = useState<Borrow[]>([]);
+  const [logs, setLogs] = useState<SystemLog[]>([]);
+  const [license, setLicense] = useState<LicenseInfo | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [settings, setSettings] = useState<AppSettings>({ dailyFineRate: 5.0 });
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   // Layout States
@@ -55,14 +55,26 @@ export default function App() {
   // Initial Data Fetch
   React.useEffect(() => {
     const loadData = async () => {
-      const data = await fetchAllData();
-      setBooks(data.books);
-      setMembers(data.members);
-      setBorrows(data.borrows);
-      setLogs(data.logs);
-      setLicense(data.license);
-      setUsers(data.users);
-      setSettings(data.settings);
+      try {
+        const data = await fetchAllData();
+        setBooks(data.books || []);
+        setMembers(data.members || []);
+        setBorrows(data.borrows || []);
+        setLogs(data.logs || []);
+        setLicense(data.license || null);
+        setUsers(data.users || []);
+        setSettings(data.settings || { dailyFineRate: 5.0 });
+      } catch (err) {
+        console.error("Data load failed:", err);
+        const fallback = getStoredData();
+        setBooks(fallback.books);
+        setMembers(fallback.members);
+        setBorrows(fallback.borrows);
+        setLogs(fallback.logs);
+        setLicense(fallback.license);
+        setUsers(fallback.users);
+        setSettings(fallback.settings);
+      }
     };
     loadData();
   }, []);
@@ -548,28 +560,38 @@ export default function App() {
 
   // Active navigation items mapping
   const getNavItems = () => {
-    const items = [];
+    const role = currentUser?.role;
+    
+    // Base items for all authenticated users
+    const items = [
+      { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
+    ];
 
-    // Role-based navigation
-    if (currentUser?.role !== 'Müşteri') {
+    // Management items for Admin and Officers
+    if (role === 'Admin' || role === 'Görevli') {
       items.push(
-        { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
         { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
         { id: 'shelves', label: 'Raf Etiketleri', icon: MapPin },
         { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
         { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
         { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
-        { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 },
-        { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
-        { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw }
+        { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 }
       );
-    } else {
-      items.push({ id: 'dashboard', label: 'Genel Bakış', icon: LayoutDashboard });
-      items.push({ id: 'customer_portal', label: 'Müşteri Kartım', icon: UserCheck });
-      items.push({ id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw });
     }
 
-    if (currentUser?.role === 'Admin') {
+    // Customer specific portal
+    if (role === 'Müşteri') {
+      items.push({ id: 'customer_portal', label: 'Müşteri Kartım', icon: UserCheck });
+    }
+
+    // Settings and Backup are visible to all (BackupRestore component handles internal restrictions)
+    items.push(
+      { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
+      { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw }
+    );
+
+    // Admin Panel only for Admins
+    if (role === 'Admin') {
       items.push({ id: 'admin_panel', label: 'Kullanıcı Yönetimi', icon: Shield });
     }
 

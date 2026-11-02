@@ -28,22 +28,32 @@ const dbConfig: sql.config = {
     encrypt: false,
     trustServerCertificate: true,
   },
+  connectionTimeout: 30000, // 30 seconds
+  requestTimeout: 30000,    // 30 seconds
+  pool: {
+    max: 10,
+    min: 0,
+    idleTimeoutMillis: 30000
+  }
 };
 
 let pool: sql.ConnectionPool;
 
 async function connectDB() {
+  console.log(`📡 Attempting to connect to MSSQL at ${dbConfig.server}:${dbConfig.port}...`);
   try {
     pool = await sql.connect(dbConfig);
     console.log('✅ Connected to MSSQL Database');
     await initializeDatabase();
   } catch (err) {
     console.error('❌ Database connection failed:', err);
-    process.exit(1);
+    console.log('⚠️ Continuing server startup without database (limited functionality)...');
+    // We don't exit(1) to allow the process to stay alive and potentially retry or at least serve static files
   }
 }
 
 async function initializeDatabase() {
+  if (!pool) return;
   const queries = [
     // Users Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Users' AND xtype='U')
@@ -129,64 +139,67 @@ async function initializeDatabase() {
     )`
   ];
 
-  for (const query of queries) {
-    await pool.request().query(query);
-  }
-  console.log('✅ Database tables checked/created');
-
-  // Check if seeding is needed
-  const userCount = await pool.request().query('SELECT COUNT(*) as count FROM Users');
-  if (userCount.recordset[0].count === 0) {
-    console.log('🌱 Seeding database with initial data...');
-    // We'll use a simplified seeding here. In a real app, you'd use a separate script.
-    const initialUsers = [
-      { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: '2026-01-01', licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli' },
-      { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '3 Aylık', licenseStartDate: '2026-05-16', licenseEndDate: '2026-08-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli' },
-      { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: '2026-01-16', licenseEndDate: '2027-01-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı' }
-    ];
-
-    for (const user of initialUsers) {
-      await pool.request()
-        .input('id', sql.NVarChar, user.id)
-        .input('name', sql.NVarChar, user.name)
-        .input('email', sql.NVarChar, user.email)
-        .input('password', sql.NVarChar, user.password)
-        .input('role', sql.NVarChar, user.role)
-        .input('licenseDuration', sql.NVarChar, user.licenseDuration)
-        .input('licenseStartDate', sql.NVarChar, user.licenseStartDate)
-        .input('licenseEndDate', sql.NVarChar, user.licenseEndDate)
-        .input('panelTitle', sql.NVarChar, user.panelTitle)
-        .input('panelSubtitle', sql.NVarChar, user.panelSubtitle)
-        .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle)');
+  try {
+    for (const query of queries) {
+      await pool.request().query(query);
     }
-    
-    // Initial Books
-    const initialBooks = [
-      { id: 'B1', title: 'Nutuk', author: 'Mustafa Kemal Atatürk', isbn: '9789751601247', category: 'Tarih', publisher: 'Türk Tarih Kurumu', publishYear: 1927, totalStock: 5, availableStock: 4, shelf: 'A-1', addedDate: '2026-01-10' },
-      { id: 'B2', title: 'Sineklerin Tanrısı', author: 'William Golding', isbn: '9789750719387', category: 'Roman', publisher: 'Can Yayınları', publishYear: 1954, totalStock: 3, availableStock: 2, shelf: 'B-3', addedDate: '2026-02-15' }
-    ];
-    for (const book of initialBooks) {
-      await pool.request()
-        .input('id', sql.NVarChar, book.id)
-        .input('title', sql.NVarChar, book.title)
-        .input('author', sql.NVarChar, book.author)
-        .input('isbn', sql.NVarChar, book.isbn)
-        .input('category', sql.NVarChar, book.category)
-        .input('publisher', sql.NVarChar, book.publisher)
-        .input('publishYear', sql.Int, book.publishYear)
-        .input('totalStock', sql.Int, book.totalStock)
-        .input('availableStock', sql.Int, book.availableStock)
-        .input('shelf', sql.NVarChar, book.shelf)
-        .input('addedDate', sql.NVarChar, book.addedDate)
-        .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate)');
-    }
+    console.log('✅ Database tables checked/created');
 
-    console.log('✅ Seeding completed');
+    // Check if seeding is needed
+    const userCount = await pool.request().query('SELECT COUNT(*) as count FROM Users');
+    if (userCount.recordset[0].count === 0) {
+      console.log('🌱 Seeding database with initial data...');
+      const initialUsers = [
+        { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: '2026-01-01', licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli' },
+        { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '3 Aylık', licenseStartDate: '2026-05-16', licenseEndDate: '2026-08-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli' },
+        { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: '2026-01-16', licenseEndDate: '2027-01-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı' }
+      ];
+
+      for (const user of initialUsers) {
+        await pool.request()
+          .input('id', sql.NVarChar, user.id)
+          .input('name', sql.NVarChar, user.name)
+          .input('email', sql.NVarChar, user.email)
+          .input('password', sql.NVarChar, user.password)
+          .input('role', sql.NVarChar, user.role)
+          .input('licenseDuration', sql.NVarChar, user.licenseDuration)
+          .input('licenseStartDate', sql.NVarChar, user.licenseStartDate)
+          .input('licenseEndDate', sql.NVarChar, user.licenseEndDate)
+          .input('panelTitle', sql.NVarChar, user.panelTitle)
+          .input('panelSubtitle', sql.NVarChar, user.panelSubtitle)
+          .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle)');
+      }
+      
+      const initialBooks = [
+        { id: 'B1', title: 'Nutuk', author: 'Mustafa Kemal Atatürk', isbn: '9789751601247', category: 'Tarih', publisher: 'Türk Tarih Kurumu', publishYear: 1927, totalStock: 5, availableStock: 4, shelf: 'A-1', addedDate: '2026-01-10' },
+        { id: 'B2', title: 'Sineklerin Tanrısı', author: 'William Golding', isbn: '9789750719387', category: 'Roman', publisher: 'Can Yayınları', publishYear: 1954, totalStock: 3, availableStock: 2, shelf: 'B-3', addedDate: '2026-02-15' }
+      ];
+      for (const book of initialBooks) {
+        await pool.request()
+          .input('id', sql.NVarChar, book.id)
+          .input('title', sql.NVarChar, book.title)
+          .input('author', sql.NVarChar, book.author)
+          .input('isbn', sql.NVarChar, book.isbn)
+          .input('category', sql.NVarChar, book.category)
+          .input('publisher', sql.NVarChar, book.publisher)
+          .input('publishYear', sql.Int, book.publishYear)
+          .input('totalStock', sql.Int, book.totalStock)
+          .input('availableStock', sql.Int, book.availableStock)
+          .input('shelf', sql.NVarChar, book.shelf)
+          .input('addedDate', sql.NVarChar, book.addedDate)
+          .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate)');
+      }
+
+      console.log('✅ Seeding completed');
+    }
+  } catch (err) {
+    console.error('❌ Database initialization error:', err);
   }
 }
 
 // API Routes
 app.get('/api/data', async (req, res) => {
+  if (!pool) return res.status(503).json({ error: 'Database not connected' });
   try {
     const books = await pool.request().query('SELECT * FROM Books');
     const members = await pool.request().query('SELECT * FROM Members');
@@ -196,7 +209,6 @@ app.get('/api/data', async (req, res) => {
     const settings = await pool.request().query('SELECT * FROM Settings');
     const license = await pool.request().query('SELECT TOP 1 * FROM License');
 
-    // Convert settings rows to object
     const settingsObj: any = {};
     settings.recordset.forEach(row => {
       settingsObj[row.key] = row.value;
@@ -216,14 +228,12 @@ app.get('/api/data', async (req, res) => {
   }
 });
 
-// Update Data (Bulk or Single - used for syncing from frontend initially if needed, or specific actions)
 app.post('/api/sync', async (req, res) => {
+  if (!pool) return res.status(503).json({ error: 'Database not connected' });
   const { type, data } = req.body;
   try {
     const request = pool.request();
     if (type === 'books') {
-      // Clear and re-insert for simple sync, or handle more gracefully. 
-      // For this app, we'll do clean updates for the main entities.
       await request.query('DELETE FROM Books');
       for (const item of data) {
         await pool.request()
@@ -326,8 +336,8 @@ app.post('/api/sync', async (req, res) => {
   }
 });
 
-// Single User Update (for profile/theme etc)
 app.put('/api/users/:id', async (req, res) => {
+  if (!pool) return res.status(503).json({ error: 'Database not connected' });
   const { id } = req.params;
   const user = req.body;
   try {
@@ -373,10 +383,43 @@ async function setupVite() {
   }
 }
 
-connectDB().then(() => {
-  setupVite().then(() => {
-    app.listen(port, () => {
-      console.log(`🚀 Server running at http://localhost:${port}`);
+const server = app.listen(port, () => {
+  console.log(`🚀 Server running at http://localhost:${port}`);
+  connectDB().then(() => {
+    setupVite().then(() => {
+      console.log('✅ Vite middleware / static files initialized');
     });
   });
 });
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  console.log('SIGTERM signal received: closing HTTP server');
+  server.close(() => {
+    console.log('HTTP server closed');
+    if (pool) {
+      pool.close().then(() => {
+        console.log('Database pool closed');
+        process.exit(0);
+      });
+    } else {
+      process.exit(0);
+    }
+  });
+});
+
+process.on('SIGINT', () => {
+  console.log('SIGINT signal received: closing HTTP server');
+  server.close(() => {
+    console.log('HTTP server closed');
+    if (pool) {
+      pool.close().then(() => {
+        console.log('Database pool closed');
+        process.exit(0);
+      });
+    } else {
+      process.exit(0);
+    }
+  });
+});
+

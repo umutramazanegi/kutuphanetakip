@@ -56,8 +56,7 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
     try {
       // Temporarily make the print container visible
       const element = printRef.current;
-      element.classList.remove('hidden');
-      element.classList.add('block');
+      element.style.display = 'block';
       
       const imgData = await htmlToImage.toPng(element, {
         pixelRatio: 2,
@@ -65,8 +64,7 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
       });
       
       // Hide the print container again
-      element.classList.remove('block');
-      element.classList.add('hidden');
+      element.style.display = 'none';
       
       const pdf = new jsPDF({
         orientation: 'portrait',
@@ -208,11 +206,13 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
       {/* PDF View (Hidden visually, used for PDF generation) */}
       <div 
         ref={printRef} 
-        className="hidden absolute top-0 left-0 w-[210mm] z-[-1]"
         style={{ 
-          color: '#000000', 
-          backgroundColor: '#ffffff',
-          padding: '40px'
+          display: 'none',
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '210mm',
+          zIndex: -1
         }}
       >
         <div 
@@ -220,7 +220,9 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
             display: 'grid', 
             gridTemplateColumns: 'repeat(2, 1fr)', 
             gap: '24px',
-            color: '#000000'
+            color: '#000000',
+            backgroundColor: '#ffffff',
+            padding: '40px'
           }}
         >
           {selectedShelves.map((shelf, index) => (
@@ -250,7 +252,7 @@ export default function ShelfLabelPrinter({ books, onBack }: ShelfLabelPrinterPr
                 {shelf}
               </div>
               <div style={{ fontSize: '10px', color: '#000000', marginTop: '16px', fontWeight: 'bold' }}>
-                POLİMSERSOF KÜTÜPHANE OTOMASYONU
+                POLİMERSOFT KÜTÜPHANE OTOMASYONU
               </div>
               <div style={{ position: 'absolute', bottom: 0, right: 0, padding: '4px', backgroundColor: '#000000', color: '#ffffff', fontSize: '8px', fontWeight: 'bold' }}>
                 RAF ETİKETİ
