@@ -49,6 +49,7 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn }:
   const [barcodeInput, setBarcodeInput] = useState('');
   const [scannedBook, setScannedBook] = useState<Book | null>(null);
   const [scannedBorrow, setScannedBorrow] = useState<Borrow | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
 
   // Quick transaction states
   const [selectedMemberId, setSelectedMemberId] = useState('');
@@ -59,6 +60,7 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn }:
   });
 
   const handleBarcodeSearch = (isbnToSearch: string) => {
+    setScanError(null);
     const cleanIsbn = isbnToSearch.replace(/[^0-9-]/g, '').trim();
     if (!cleanIsbn) return;
 
@@ -76,7 +78,8 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn }:
     } else {
       setScannedBook(null);
       setScannedBorrow(null);
-      alert('Barkod/ISBN bulunamadı. Lütfen barkodu tekrar okutun veya doğru girdiğinizden emin olun.');
+      setScanError('Barkod/ISBN bulunamadı. Lütfen barkodu tekrar okutun veya doğru girdiğinizden emin olun.');
+      setTimeout(() => setScanError(null), 4000);
     }
   };
 
@@ -144,27 +147,36 @@ export default function Scanner({ books, members, borrows, onBorrow, onReturn }:
             </div>
 
             {/* Manual Entry Form */}
-            <div className="mt-4 flex gap-2">
-              <div className="relative flex-1">
-                <BarcodeIcon size={16} className="absolute left-3.5 top-3 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="ISBN veya Barkod Numarası Yazın (Örn: 9789751601247)"
-                  value={barcodeInput}
-                  onChange={(e) => setBarcodeInput(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-xl focus:ring-2 focus:ring-primary-500 focus:outline-none text-xs text-slate-800 font-mono"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleBarcodeSearch(barcodeInput);
-                  }}
-                  autoFocus
-                />
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <BarcodeIcon size={16} className="absolute left-3.5 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="ISBN veya Barkod Numarası Yazın (Örn: 9789751601247)"
+                    value={barcodeInput}
+                    onChange={(e) => setBarcodeInput(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-xl focus:ring-2 focus:ring-primary-500 focus:outline-none text-xs text-slate-800 font-mono"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleBarcodeSearch(barcodeInput);
+                    }}
+                    autoFocus
+                  />
+                </div>
+                <button
+                  onClick={() => handleBarcodeSearch(barcodeInput)}
+                  className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1 cursor-pointer"
+                >
+                  <Search size={14} /> Sorgula
+                </button>
               </div>
-              <button
-                onClick={() => handleBarcodeSearch(barcodeInput)}
-                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-xl transition-all flex items-center gap-1 cursor-pointer"
-              >
-                <Search size={14} /> Sorgula
-              </button>
+              
+              {scanError && (
+                <div className="mt-1 p-2 bg-rose-50 border border-rose-100 rounded-lg flex gap-2 text-xs text-rose-700 animate-fade-in">
+                  <AlertTriangle size={14} className="shrink-0 text-rose-500" />
+                  <span>{scanError}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>

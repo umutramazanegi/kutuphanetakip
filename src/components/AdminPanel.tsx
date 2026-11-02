@@ -19,7 +19,7 @@ interface AdminPanelProps {
   currentUserId: string;
   panelTitle: string;
   panelSubtitle: string;
-  onChangePanelTitle: (title: string, subtitle: string) => void;
+  onChangePanelTitle: (title: string, subtitle: string, photo?: string) => void;
   themeColor: string;
   onChangeTheme: (color: string) => void;
   settings: AppSettings;
@@ -64,8 +64,8 @@ export default function AdminPanel({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'Görevli' | 'Müşteri'>('Görevli');
-  const [licenseDuration, setLicenseDuration] = useState<'1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık'>('1 Aylık');
+  const [role, setRole] = useState<'Admin' | 'Görevli' | 'Müşteri'>('Görevli');
+  const [licenseDuration, setLicenseDuration] = useState<'1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık' | 'Sınırsız'>('1 Aylık');
   const [userPanelTitle, setUserPanelTitle] = useState('');
   const [userPanelSubtitle, setUserPanelSubtitle] = useState('');
 
@@ -94,8 +94,8 @@ export default function AdminPanel({
     setName(user.name);
     setEmail(user.email);
     setPassword(user.password || '');
-    setRole(user.role === 'Admin' ? 'Görevli' : user.role as 'Görevli' | 'Müşteri');
-    setLicenseDuration(user.licenseDuration === 'Sınırsız' ? '12 Aylık' : user.licenseDuration as any);
+    setRole(user.role);
+    setLicenseDuration(user.licenseDuration);
     setUserPanelTitle(user.panelTitle || '');
     setUserPanelSubtitle(user.panelSubtitle || '');
     setFormError(null);
@@ -142,16 +142,16 @@ export default function AdminPanel({
         if (isExpired) newStartDate = SYSTEM_TODAY;
       }
 
-      // Editing
+      const effectiveDuration = role === 'Admin' ? 'Sınırsız' : licenseDuration;
       const updated: User = {
         ...editingUser,
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
-        role: editingUser.role === 'Admin' ? 'Admin' : role,
-        licenseDuration: editingUser.role === 'Admin' ? 'Sınırsız' : licenseDuration,
+        role: role,
+        licenseDuration: effectiveDuration,
         licenseStartDate: newStartDate,
-        licenseEndDate: newEndDate,
+        licenseEndDate: role === 'Admin' ? '2036-07-16' : newEndDate,
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined
       };
@@ -159,7 +159,8 @@ export default function AdminPanel({
     } else {
       // Adding new
       const startDate = SYSTEM_TODAY;
-      const endDate = calculateLicenseEndDate(startDate, licenseDuration);
+      const effectiveDuration = role === 'Admin' ? 'Sınırsız' : licenseDuration;
+      const endDate = calculateLicenseEndDate(startDate, effectiveDuration);
       
       const newUser: User = {
         id: 'U_' + Math.random().toString(36).substring(2, 9),
@@ -167,7 +168,7 @@ export default function AdminPanel({
         email: trimmedEmail,
         password: trimmedPassword,
         role,
-        licenseDuration,
+        licenseDuration: effectiveDuration,
         licenseStartDate: startDate,
         licenseEndDate: endDate,
         panelTitle: userPanelTitle.trim() || undefined,
@@ -540,13 +541,26 @@ export default function AdminPanel({
                 />
               </div>
 
-              {/* Role Select (Non-Admin only) */}
-              {(!editingUser || editingUser.role !== 'Admin') && (
+              {(!editingUser || editingUser.id !== currentUserId) && (
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                     Kullanıcı Rolü *
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRole('Admin');
+                        setLicenseDuration('Sınırsız');
+                      }}
+                      className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                        role === 'Admin' 
+                          ? 'bg-purple-50 text-purple-700 border-purple-300 shadow-xs' 
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Yönetici (Admin)
+                    </button>
                     <button
                       type="button"
                       onClick={() => setRole('Görevli')}
@@ -556,7 +570,7 @@ export default function AdminPanel({
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      Kütüphane Görevlisi
+                      Görevli
                     </button>
                     <button
                       type="button"

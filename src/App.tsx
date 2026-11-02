@@ -6,11 +6,14 @@
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, BookOpen, Users, ArrowRightLeft, Barcode as BarcodeIcon, BarChart3, 
-  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info, Camera 
+  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info, Camera, MapPin, UserCheck 
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Book, Member, Borrow, LicenseInfo, SystemLog, User, AppSettings } from './types';
-import { getStoredData, saveToStorage, createLog, getDaysDifference, syncBorrowings } from './utils/libraryHelpers';
+import { 
+  fetchAllData, syncToDB, updateUserInDB, 
+  createLog, getDaysDifference, syncBorrowings, saveToStorage, getStoredData 
+} from './utils/libraryHelpers';
 
 // Subcomponents imports
 import Dashboard from './components/Dashboard';
@@ -24,6 +27,7 @@ import AuthScreen from './components/AuthScreen';
 import AdminPanel from './components/AdminPanel';
 import SettingsPanel from './components/SettingsPanel';
 import CustomerDashboard from './components/CustomerDashboard';
+import ShelfLabelPrinter from './components/ShelfLabelPrinter';
 
 export default function App() {
   // Database States
@@ -48,6 +52,45 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', themeColor);
   }, [themeColor]);
 
+  // Initial Data Fetch
+  React.useEffect(() => {
+    const loadData = async () => {
+      const data = await fetchAllData();
+      setBooks(data.books);
+      setMembers(data.members);
+      setBorrows(data.borrows);
+      setLogs(data.logs);
+      setLicense(data.license);
+      setUsers(data.users);
+      setSettings(data.settings);
+    };
+    loadData();
+  }, []);
+
+  // Orphaned Borrows Cleanup (Clean records of deleted members)
+  React.useEffect(() => {
+    const memberIds = new Set(members.map(m => m.id));
+    const orphanedBorrows = borrows.filter(b => !memberIds.has(b.memberId));
+    
+    if (orphanedBorrows.length > 0) {
+      // Restore stock for orphaned active borrows before deleting them
+      let updatedBooks = [...books];
+      const orphanedActive = orphanedBorrows.filter(b => b.returnDate === null);
+      
+      if (orphanedActive.length > 0) {
+        orphanedActive.forEach(borrow => {
+          updatedBooks = updatedBooks.map(bk => bk.id === borrow.bookId ? { ...bk, availableStock: Math.min(bk.totalStock, bk.availableStock + 1) } : bk);
+        });
+        setBooks(updatedBooks);
+        saveToStorage('lib_books', updatedBooks);
+      }
+      
+      const cleanedBorrows = borrows.filter(b => memberIds.has(b.memberId));
+      setBorrows(cleanedBorrows);
+      saveToStorage('lib_borrows', cleanedBorrows);
+    }
+  }, []);
+
   // Log generator helper
   const addLog = (action: string, details: string) => {
     const operator = currentUser ? currentUser.name : 'Sistem Yöneticisi';
@@ -58,12 +101,34 @@ export default function App() {
   };
 
   // Panel title change handler
-  const handleChangePanelTitle = (title: string, subtitle: string) => {
-    setPanelTitle(title);
-    setPanelSubtitle(subtitle);
-    localStorage.setItem('lib_panel_title', title);
-    localStorage.setItem('lib_panel_subtitle', subtitle);
-    addLog('SİSTEM_AYARI', `Sistem panel başlığı "${title}" (${subtitle}) olarak güncellendi.`);
+  const handleChangePanelTitle = async (title: string, subtitle: string, photo?: string) => {
+    if (currentUser?.role === 'Admin') {
+      setPanelTitle(title);
+      setPanelSubtitle(subtitle);
+      localStorage.setItem('lib_panel_title', title);
+      localStorage.setItem('lib_panel_subtitle', subtitle);
+      
+      if (photo !== undefined) {
+        const updatedSettings = { ...settings, photo };
+        setSettings(updatedSettings);
+        syncToDB('settings', updatedSettings);
+      }
+    }
+
+    if (currentUser) {
+      const updatedUser: User = {
+        ...currentUser,
+        panelTitle: title,
+        panelSubtitle: subtitle,
+        photo: photo !== undefined ? photo : currentUser.photo
+      };
+      setCurrentUser(updatedUser);
+      const updatedUsers = users.map(u => u.id === currentUser.id ? updatedUser : u);
+      setUsers(updatedUsers);
+      updateUserInDB(currentUser.id, updatedUser);
+    }
+    
+    addLog('SİSTEM_AYARI', `"${currentUser?.name || 'Kullanıcı'}" panel başlığı ve görünümünü güncelledi.`);
   };
 
   const handleChangeTheme = (color: string) => {
@@ -73,15 +138,17 @@ export default function App() {
   };
 
   const handleChangeFineRate = (rate: number) => {
+    if (currentUser?.role !== 'Admin') return;
+    
     const updatedSettings = { ...settings, dailyFineRate: rate };
     setSettings(updatedSettings);
-    saveToStorage('lib_settings', updatedSettings);
+    syncToDB('settings', updatedSettings);
     
     // Also sync existing borrows with new rate
     const todayStr = '2026-07-16';
     const updatedBorrows = syncBorrowings(borrows, todayStr, rate);
     setBorrows(updatedBorrows);
-    saveToStorage('lib_borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows);
 
     addLog('SİSTEM_AYARI', `Günlük gecikme ceza ücreti ${rate} TL olarak güncellendi.`);
   };
@@ -90,14 +157,14 @@ export default function App() {
   const handleAddUser = (newUser: User) => {
     const updated = [newUser, ...users];
     setUsers(updated);
-    saveToStorage('lib_users', updated);
+    syncToDB('users', updated);
     addLog('KULLANICI_EKLEME', `"${newUser.name}" (${newUser.role}) isimli yeni kullanıcı sisteme eklendi.`);
   };
 
   const handleEditUser = (updatedUser: User) => {
     const updated = users.map(u => u.id === updatedUser.id ? updatedUser : u);
     setUsers(updated);
-    saveToStorage('lib_users', updated);
+    updateUserInDB(updatedUser.id, updatedUser);
     addLog('KULLANICI_GÜNCELLEME', `"${updatedUser.name}" kullanıcısının bilgileri ve lisans süresi güncellendi.`);
     
     // If current logged in user was updated, update current session as well
@@ -114,7 +181,7 @@ export default function App() {
     // Also update this user in the list of users
     const updatedUsers = users.map(u => u.id === currentUser.id ? updatedUser : u);
     setUsers(updatedUsers);
-    saveToStorage('lib_users', updatedUsers);
+    updateUserInDB(currentUser.id, updatedUser);
     
     addLog('PROFİL_GÜNCELLEME', `"${currentUser.name}" profil fotoğrafını güncelledi.`);
   };
@@ -124,7 +191,7 @@ export default function App() {
     if (!userToDelete) return;
     const updated = users.filter(u => u.id !== id);
     setUsers(updated);
-    saveToStorage('lib_users', updated);
+    syncToDB('users', updated);
     addLog('KULLANICI_SİLME', `"${userToDelete.name}" kullanıcısı sistemden silindi.`);
   };
 
@@ -132,14 +199,14 @@ export default function App() {
   const handleAddBook = (newBook: Book) => {
     const updated = [newBook, ...books];
     setBooks(updated);
-    saveToStorage('lib_books', updated);
+    syncToDB('books', updated);
     addLog('KİTAP_EKLEME', `"${newBook.title}" (Yazar: ${newBook.author}) isimli yeni kitap envantere kaydedildi.`);
   };
 
   const handleEditBook = (updatedBook: Book) => {
     const updated = books.map(b => b.id === updatedBook.id ? updatedBook : b);
     setBooks(updated);
-    saveToStorage('lib_books', updated);
+    syncToDB('books', updated);
     addLog('KİTAP_GÜNCELLEME', `"${updatedBook.title}" isimli kitabın envanter bilgileri ve stok adedi güncellendi.`);
   };
 
@@ -149,7 +216,7 @@ export default function App() {
 
     const updated = books.filter(b => b.id !== id);
     setBooks(updated);
-    saveToStorage('lib_books', updated);
+    syncToDB('books', updated);
     addLog('KİTAP_SİLME', `"${book.title}" isimli kitap kütüphane envanterinden tamamen kaldırıldı.`);
   };
 
@@ -157,14 +224,14 @@ export default function App() {
   const handleAddMember = (newMember: Member) => {
     const updated = [newMember, ...members];
     setMembers(updated);
-    saveToStorage('lib_members', updated);
+    syncToDB('members', updated);
     addLog('ÜYE_KAYIT', `"${newMember.name} ${newMember.surname}" isimli yeni üye kaydı tamamlandı.`);
   };
 
   const handleEditMember = (updatedMember: Member) => {
     const updated = members.map(m => m.id === updatedMember.id ? updatedMember : m);
     setMembers(updated);
-    saveToStorage('lib_members', updated);
+    syncToDB('members', updated);
     addLog('ÜYE_GÜNCELLEME', `"${updatedMember.name} ${updatedMember.surname}" üyesinin iletişim ve hesap bilgileri güncellendi.`);
   };
 
@@ -172,10 +239,36 @@ export default function App() {
     const member = members.find(m => m.id === id);
     if (!member) return;
 
-    const updated = members.filter(m => m.id !== id);
-    setMembers(updated);
-    saveToStorage('lib_members', updated);
-    addLog('ÜYE_SİLME', `"${member.name} ${member.surname}" isimli üyenin kayıt hesabı silindi.`);
+    const memberAllBorrows = borrows.filter(b => b.memberId === id);
+    const memberActiveBorrows = memberAllBorrows.filter(b => b.returnDate === null);
+
+    // 1. Update Members
+    const updatedMembers = members.filter(m => m.id !== id);
+    setMembers(updatedMembers);
+    syncToDB('members', updatedMembers);
+
+    // 2. Update Borrows
+    const updatedBorrows = borrows.filter(b => b.memberId !== id);
+    setBorrows(updatedBorrows);
+    syncToDB('borrows', updatedBorrows);
+
+    // 3. Update Books stock if needed
+    if (memberActiveBorrows.length > 0) {
+      const updatedBooks = books.map(book => {
+        const borrowsToRestore = memberActiveBorrows.filter(b => b.bookId === book.id);
+        if (borrowsToRestore.length > 0) {
+          return { 
+            ...book, 
+            availableStock: Math.min(book.totalStock, book.availableStock + borrowsToRestore.length) 
+          };
+        }
+        return book;
+      });
+      setBooks(updatedBooks);
+      syncToDB('books', updatedBooks);
+    }
+
+    addLog('ÜYE_SİLME', `"${member.name} ${member.surname}" isimli üyenin kayıt hesabı ve ${memberAllBorrows.length} adet ödünç kaydı silindi.`);
   };
 
   // Borrow Loan Handler
@@ -197,13 +290,15 @@ export default function App() {
       fine: 0
     };
 
-    const updatedBooks = books.map(b => b.id === bookId ? { ...b, availableStock: b.availableStock - 1 } : b);
     const updatedBorrows = [newBorrow, ...borrows];
+    const updatedBooks = books.map(b => b.id === bookId ? { ...b, availableStock: b.availableStock - 1 } : b);
 
-    setBooks(updatedBooks);
     setBorrows(updatedBorrows);
-    saveToStorage('lib_books', updatedBooks);
-    saveToStorage('lib_borrows', updatedBorrows);
+    setBooks(updatedBooks);
+    
+    syncToDB('borrows', updatedBorrows);
+    syncToDB('books', updatedBooks);
+    
     addLog('ÖDÜNÇ_VERME', `"${book.title}" kitabı, "${member.name} ${member.surname}" isimli üyeye ödünç verildi.`);
   };
 
@@ -213,8 +308,6 @@ export default function App() {
     if (!borrow) return;
 
     const returnDateStr = new Date().toISOString().split('T')[0];
-    
-    // Re-verify fine amount
     const daysLate = getDaysDifference(borrow.dueDate, returnDateStr);
     const finalFine = daysLate > 0 ? daysLate * settings.dailyFineRate : 0;
 
@@ -225,20 +318,27 @@ export default function App() {
       fine: finalFine
     } : b);
 
-    const updatedBooks = books.map(b => b.id === borrow.bookId ? { ...b, availableStock: Math.min(b.totalStock, b.availableStock + 1) } : b);
+    const updatedBooks = books.map(b => b.id === borrow.bookId ? { 
+      ...b, 
+      availableStock: Math.min(b.totalStock, b.availableStock + 1) 
+    } : b);
 
-    setBooks(updatedBooks);
     setBorrows(updatedBorrows);
-    saveToStorage('lib_books', updatedBooks);
-    saveToStorage('lib_borrows', updatedBorrows);
+    setBooks(updatedBooks);
+    
+    syncToDB('borrows', updatedBorrows);
+    syncToDB('books', updatedBooks);
+    
     addLog('İADE_ALMA', `"${borrow.bookTitle}" isimli kitap, "${borrow.memberName}" üyesinden iade alındı. Tahsil edilen ceza: ${finalFine} TL.`);
   };
 
   // Bulk Return Loans Handler
   const handleBulkReturn = (borrowIds: string[]) => {
+    if (!borrowIds || borrowIds.length === 0) return;
+    
     const returnDateStr = new Date().toISOString().split('T')[0];
-    let updatedBooks = [...books];
     let returnCount = 0;
+    const bookRestorations: Record<string, number> = {};
 
     const updatedBorrows = borrows.map(b => {
       if (borrowIds.includes(b.id) && b.returnDate === null) {
@@ -246,8 +346,7 @@ export default function App() {
         const daysLate = getDaysDifference(b.dueDate, returnDateStr);
         const finalFine = daysLate > 0 ? daysLate * settings.dailyFineRate : 0;
         
-        // Restore book stock
-        updatedBooks = updatedBooks.map(bk => bk.id === b.bookId ? { ...bk, availableStock: Math.min(bk.totalStock, bk.availableStock + 1) } : bk);
+        bookRestorations[b.bookId] = (bookRestorations[b.bookId] || 0) + 1;
         
         return {
           ...b,
@@ -261,10 +360,22 @@ export default function App() {
 
     if (returnCount === 0) return;
 
-    setBooks(updatedBooks);
+    const updatedBooks = books.map(book => {
+      if (bookRestorations[book.id]) {
+        return {
+          ...book,
+          availableStock: Math.min(book.totalStock, book.availableStock + bookRestorations[book.id])
+        };
+      }
+      return book;
+    });
+
     setBorrows(updatedBorrows);
-    saveToStorage('lib_books', updatedBooks);
-    saveToStorage('lib_borrows', updatedBorrows);
+    setBooks(updatedBooks);
+    
+    syncToDB('borrows', updatedBorrows);
+    syncToDB('books', updatedBooks);
+    
     addLog('İADE_ALMA', `${returnCount} adet kitap toplu olarak iade alındı.`);
   };
 
@@ -273,45 +384,63 @@ export default function App() {
     const originalBorrow = borrows.find(b => b.id === updatedBorrow.id);
     if (!originalBorrow) return;
 
+    const updatedBorrows = borrows.map(b => b.id === updatedBorrow.id ? updatedBorrow : b);
+    
     // Adjust books stock based on active -> returned status changes
-    let updatedBooks = [...books];
     const wasReturned = originalBorrow.returnDate !== null;
     const isNowReturned = updatedBorrow.returnDate !== null;
 
-    if (!wasReturned && isNowReturned) {
-      // Transitioned to returned: increase stock
-      updatedBooks = books.map(b => b.id === updatedBorrow.bookId ? { ...b, availableStock: Math.min(b.totalStock, b.availableStock + 1) } : b);
-    } else if (wasReturned && !isNowReturned) {
-      // Transitioned back to active (not returned): decrease stock
-      updatedBooks = books.map(b => b.id === updatedBorrow.bookId ? { ...b, availableStock: Math.max(0, b.availableStock - 1) } : b);
+    if (wasReturned !== isNowReturned) {
+      const stockChange = isNowReturned ? 1 : -1;
+      const updatedBooks = books.map(b => 
+        b.id === updatedBorrow.bookId 
+          ? { 
+              ...b, 
+              availableStock: Math.max(0, Math.min(b.totalStock, b.availableStock + stockChange)) 
+            } 
+          : b
+      );
+      setBooks(updatedBooks);
+      syncToDB('books', updatedBooks);
     }
 
-    const updatedBorrows = borrows.map(b => b.id === updatedBorrow.id ? updatedBorrow : b);
-
-    setBooks(updatedBooks);
     setBorrows(updatedBorrows);
-    saveToStorage('lib_books', updatedBooks);
-    saveToStorage('lib_borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows);
     addLog('ÖDÜNÇ_DÜZENLEME', `"${updatedBorrow.bookTitle}" ödünç işlemi güncellendi (Üye: ${updatedBorrow.memberName}).`);
   };
 
   // Delete Multiple Borrows Handler
   const handleDeleteBorrows = (borrowIds: string[]) => {
-    // Collect active borrows that are being deleted to restore stock
-    const activeDeletedBorrows = borrows.filter(b => borrowIds.includes(b.id) && b.returnDate === null);
-    
-    // For each active deleted borrow, restore book stock
-    let updatedBooks = [...books];
-    activeDeletedBorrows.forEach(borrow => {
-      updatedBooks = updatedBooks.map(b => b.id === borrow.bookId ? { ...b, availableStock: Math.min(b.totalStock, b.availableStock + 1) } : b);
-    });
+    if (!borrowIds || borrowIds.length === 0) return;
 
+    const borrowsToDelete = borrows.filter(b => borrowIds.includes(b.id));
+    const activeBorrowsToDelete = borrowsToDelete.filter(b => b.returnDate === null);
+
+    // 1. Update Borrows
     const updatedBorrows = borrows.filter(b => !borrowIds.includes(b.id));
-
-    setBooks(updatedBooks);
     setBorrows(updatedBorrows);
-    saveToStorage('lib_books', updatedBooks);
-    saveToStorage('lib_borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows);
+
+    // 2. Update Books stock if needed
+    if (activeBorrowsToDelete.length > 0) {
+      const bookRestorations: Record<string, number> = {};
+      activeBorrowsToDelete.forEach(b => {
+        bookRestorations[b.bookId] = (bookRestorations[b.bookId] || 0) + 1;
+      });
+
+      const updatedBooks = books.map(book => {
+        if (bookRestorations[book.id]) {
+          return {
+            ...book,
+            availableStock: Math.min(book.totalStock, book.availableStock + bookRestorations[book.id])
+          };
+        }
+        return book;
+      });
+      setBooks(updatedBooks);
+      syncToDB('books', updatedBooks);
+    }
+
     addLog('ÖDÜNÇ_SİLME', `${borrowIds.length} adet ödünç verme hareketi silindi.`);
   };
 
@@ -329,14 +458,12 @@ export default function App() {
     setLogs(restoredData.logs);
     setLicense(restoredData.license);
 
-    saveToStorage('lib_books', restoredData.books);
-    saveToStorage('lib_members', restoredData.members);
-    saveToStorage('lib_borrows', restoredData.borrows);
-    saveToStorage('lib_logs', restoredData.logs);
+    syncToDB('books', restoredData.books);
+    syncToDB('members', restoredData.members);
+    syncToDB('borrows', restoredData.borrows);
+    syncToDB('logs', restoredData.logs);
     if (restoredData.license) {
-      saveToStorage('lib_license', restoredData.license);
-    } else {
-      localStorage.removeItem('lib_license');
+      syncToDB('license', restoredData.license);
     }
 
     // Append log about backup recovery
@@ -352,7 +479,53 @@ export default function App() {
       ...restoredData.logs
     ];
     setLogs(updatedLogs);
-    saveToStorage('lib_logs', updatedLogs);
+    syncToDB('logs', updatedLogs);
+  };
+
+  const handleRestoreUserPanel = (panelData: {
+    panelTitle?: string;
+    panelSubtitle?: string;
+    photo?: string;
+    themeColor?: string;
+    dailyFineRate?: number;
+    userLogs?: SystemLog[];
+  }) => {
+    if (!currentUser) return;
+
+    const updatedUser: User = {
+      ...currentUser,
+      panelTitle: panelData.panelTitle || currentUser.panelTitle,
+      panelSubtitle: panelData.panelSubtitle || currentUser.panelSubtitle,
+      photo: panelData.photo !== undefined ? panelData.photo : currentUser.photo
+    };
+    setCurrentUser(updatedUser);
+
+    const updatedUsers = users.map(u => u.id === currentUser.id ? updatedUser : u);
+    setUsers(updatedUsers);
+    updateUserInDB(currentUser.id, updatedUser);
+
+    if (panelData.themeColor) {
+      setThemeColor(panelData.themeColor);
+      localStorage.setItem('lib_theme_color', panelData.themeColor);
+    }
+
+    if (currentUser.role === 'Admin') {
+      if (panelData.panelTitle) {
+        setPanelTitle(panelData.panelTitle);
+        localStorage.setItem('lib_panel_title', panelData.panelTitle);
+      }
+      if (panelData.panelSubtitle) {
+        setPanelSubtitle(panelData.panelSubtitle);
+        localStorage.setItem('lib_panel_subtitle', panelData.panelSubtitle);
+      }
+      if (panelData.photo !== undefined) {
+        const updatedSettings = { ...settings, photo: panelData.photo };
+        setSettings(updatedSettings);
+        syncToDB('settings', updatedSettings);
+      }
+    }
+
+    addLog('YEDEK_YÜKLEME', `"${currentUser.name}" kendi kullanıcı panelini yedekten geri yükledi.`);
   };
 
   // Active loan check lists for deletions checks
@@ -373,39 +546,32 @@ export default function App() {
     return <AuthScreen users={users} onLogin={handleLogin} />;
   }
 
-  // If logged in user is a customer (Müşteri), show the dedicated customer view
-  if (currentUser.role === 'Müşteri') {
-    return (
-      <CustomerDashboard
-        user={currentUser}
-        borrows={borrows}
-        books={books}
-        onLogout={() => {
-          addLog('KULLANICI_ÇIKIŞ', `"${currentUser.name}" sistem oturumunu kapattı.`);
-          setCurrentUser(null);
-        }}
-      />
-    );
-  }
-
   // Active navigation items mapping
   const getNavItems = () => {
-    const items = [
-      { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
-      { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
-      { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
-      { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
-      { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
-      { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 },
-    ];
+    const items = [];
 
+    // Role-based navigation
     if (currentUser?.role === 'Admin' || currentUser?.role === 'Görevli') {
-      items.push({ id: 'settings', label: 'Sistem Ayarları', icon: Settings });
+      items.push(
+        { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard },
+        { id: 'books', label: 'Kitap Yönetimi', icon: BookOpen },
+        { id: 'shelves', label: 'Raf Etiketleri', icon: MapPin },
+        { id: 'members', label: 'Üye Kayıt & Yönetim', icon: Users },
+        { id: 'borrows', label: 'Ödünç & İade', icon: ArrowRightLeft },
+        { id: 'scanner', label: 'Barkod Okuyucu', icon: BarcodeIcon },
+        { id: 'reporting', label: 'Detaylı Raporlama', icon: BarChart3 },
+        { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
+        { id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw }
+      );
+    }
+
+    if (currentUser?.role === 'Müşteri') {
+      items.push({ id: 'dashboard', label: 'Genel Bakış', icon: LayoutDashboard });
+      items.push({ id: 'customer_portal', label: 'Müşteri Kartım', icon: UserCheck });
     }
 
     if (currentUser?.role === 'Admin') {
       items.push({ id: 'admin_panel', label: 'Kullanıcı Yönetimi', icon: Shield });
-      items.push({ id: 'backup', label: 'Yedekleme & Yükleme', icon: RefreshCw });
     }
 
     return items;
@@ -415,6 +581,7 @@ export default function App() {
 
   const activePanelTitle = currentUser?.panelTitle || panelTitle;
   const activePanelSubtitle = currentUser?.panelSubtitle || panelSubtitle;
+  const activePhoto = currentUser?.photo || settings.photo;
 
   return (
     <div id="app-main-layout" className="min-h-screen bg-[#F1F5F9] text-slate-800 flex flex-col font-sans selection:bg-primary-500 selection:text-white">
@@ -422,9 +589,15 @@ export default function App() {
       {/* Top Header Navigation (Mobile Only) */}
       <header className="md:hidden flex items-center justify-between px-5 py-4 bg-[#1E293B] border-b border-slate-700 sticky top-0 z-40">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-primary-500 rounded-lg text-white font-bold">
-            <BookOpen size={18} />
-          </div>
+          {activePhoto ? (
+            <div className="w-8 h-8 rounded-lg overflow-hidden border border-slate-700">
+              <img src={activePhoto} alt="Logo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+            </div>
+          ) : (
+            <div className="p-1.5 bg-primary-500 rounded-lg text-white font-bold">
+              <BookOpen size={18} />
+            </div>
+          )}
           <span className="font-display font-bold text-sm tracking-tight text-white uppercase">
             {activePanelTitle}
           </span>
@@ -448,9 +621,15 @@ export default function App() {
           <div className="space-y-6">
             {/* App Brand Title */}
             <div className="hidden md:flex items-center gap-2.5 px-2 border-b border-slate-700/50 pb-4">
-              <div className="p-2.5 bg-primary-500 rounded-lg text-white font-bold text-lg leading-none shadow-md shadow-primary-500/10 min-w-10 text-center uppercase">
-                {activePanelTitle.charAt(0) || 'L'}
-              </div>
+              {activePhoto ? (
+                <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-slate-700">
+                  <img src={activePhoto} alt="Logo" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                </div>
+              ) : (
+                <div className="p-2.5 bg-primary-500 rounded-lg text-white font-bold text-lg leading-none shadow-md shadow-primary-500/10 min-w-10 text-center uppercase">
+                  {activePanelTitle.charAt(0) || 'L'}
+                </div>
+              )}
               <div className="flex flex-col">
                 <span className="font-display font-bold text-sm tracking-tight text-white leading-tight">
                   {activePanelTitle}
@@ -596,6 +775,12 @@ export default function App() {
                     onDeleteBook={handleDeleteBook}
                   />
                 )}
+                {activeTab === 'shelves' && (
+                  <ShelfLabelPrinter 
+                    books={books} 
+                    onBack={() => setActiveTab('books')}
+                  />
+                )}
                 {activeTab === 'members' && (
                   <MemberManager
                     members={members}
@@ -612,7 +797,6 @@ export default function App() {
                     members={members}
                     onBorrow={handleBorrow}
                     onReturn={handleReturn}
-                    onBulkReturn={handleBulkReturn}
                     onEditBorrow={handleEditBorrow}
                     onDeleteBorrows={handleDeleteBorrows}
                   />
@@ -644,18 +828,37 @@ export default function App() {
                     borrows={borrows}
                     logs={logs}
                     license={license}
+                    currentUser={currentUser}
+                    panelTitle={activePanelTitle}
+                    panelSubtitle={activePanelSubtitle}
+                    themeColor={themeColor}
+                    settings={settings}
                     onRestore={handleRestoreBackup}
+                    onRestoreUserPanel={handleRestoreUserPanel}
                   />
                 )}
                 {activeTab === 'settings' && (
                   <SettingsPanel
-                    panelTitle={panelTitle}
-                    panelSubtitle={panelSubtitle}
+                    panelTitle={activePanelTitle}
+                    panelSubtitle={activePanelSubtitle}
+                    panelPhoto={activePhoto}
                     onChangePanelTitle={handleChangePanelTitle}
                     themeColor={themeColor}
                     onChangeTheme={handleChangeTheme}
                     settings={settings}
                     onChangeFineRate={handleChangeFineRate}
+                    isAdmin={currentUser?.role === 'Admin'}
+                  />
+                )}
+                {activeTab === 'customer_portal' && currentUser?.role === 'Müşteri' && (
+                  <CustomerDashboard
+                    user={currentUser}
+                    borrows={borrows}
+                    books={books}
+                    onLogout={() => {
+                      addLog('KULLANICI_ÇIKIŞ', `"${currentUser.name}" sistem oturumunu kapattı.`);
+                      setCurrentUser(null);
+                    }}
                   />
                 )}
                 {activeTab === 'admin_panel' && currentUser?.role === 'Admin' && (

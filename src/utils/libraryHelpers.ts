@@ -308,58 +308,84 @@ export function syncBorrowings(borrows: Borrow[], currentDateStr: string, dailyF
   });
 }
 
-// Local Storage Loaders
-export function getStoredData() {
-  if (typeof window === 'undefined') {
+
+// API Endpoints
+const API_URL = '/api';
+
+export async function fetchAllData() {
+  try {
+    const response = await fetch(`${API_URL}/data`);
+    if (!response.ok) throw new Error('API request failed');
+    return await response.json();
+  } catch (err) {
+    console.error('Error fetching data from API:', err);
+    // Fallback to initial data if API fails
     return {
       books: INITIAL_BOOKS,
       members: INITIAL_MEMBERS,
       borrows: INITIAL_BORROWS,
       logs: INITIAL_LOGS,
-      license: null,
+      license: {
+        key: 'POLIMERSOFT-KUTUPHANE-99',
+        type: 'TAM',
+        ownerName: 'Polimersoft',
+        activationDate: '2026-07-16',
+        expiryDate: '2030-07-16'
+      },
       users: INITIAL_USERS,
       settings: INITIAL_SETTINGS
     };
   }
+}
 
-  const books = localStorage.getItem('lib_books');
-  const members = localStorage.getItem('lib_members');
-  const borrows = localStorage.getItem('lib_borrows');
-  const logs = localStorage.getItem('lib_logs');
-  const license = localStorage.getItem('lib_license');
-  const users = localStorage.getItem('lib_users');
-  const settings = localStorage.getItem('lib_settings');
+export async function syncToDB(type: string, data: any) {
+  try {
+    const response = await fetch(`${API_URL}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, data })
+    });
+    return await response.json();
+  } catch (err) {
+    console.error(`Error syncing ${type} to DB:`, err);
+    return { success: false };
+  }
+}
 
-  const parsedBooks = books ? JSON.parse(books) : INITIAL_BOOKS;
-  const parsedMembers = members ? JSON.parse(members) : INITIAL_MEMBERS;
-  let parsedBorrows = borrows ? JSON.parse(borrows) : INITIAL_BORROWS;
-  const parsedLogs = logs ? JSON.parse(logs) : INITIAL_LOGS;
-  const parsedLicense = license ? JSON.parse(license) : {
-    key: 'POLIMERSOFT-KUTUPHANE-99',
-    type: 'TAM',
-    ownerName: 'Polimersoft',
-    activationDate: '2026-07-16',
-    expiryDate: '2030-07-16'
-  };
-  const parsedUsers = users ? JSON.parse(users) : INITIAL_USERS;
-  const parsedSettings = settings ? JSON.parse(settings) : INITIAL_SETTINGS;
+export async function updateUserInDB(id: string, user: User) {
+  try {
+    const response = await fetch(`${API_URL}/users/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(user)
+    });
+    return await response.json();
+  } catch (err) {
+    console.error(`Error updating user ${id} in DB:`, err);
+    return { success: false };
+  }
+}
 
-  // Sync borrows delay states dynamically
-  const todayStr = '2026-07-16'; // Anchor date of execution
-  parsedBorrows = syncBorrowings(parsedBorrows, todayStr, parsedSettings.dailyFineRate);
-
+// Local Storage Loaders (Keeping for legacy if needed, but mostly unused now)
+export function getStoredData() {
   return {
-    books: parsedBooks,
-    members: parsedMembers,
-    borrows: parsedBorrows,
-    logs: parsedLogs,
-    license: parsedLicense,
-    users: parsedUsers,
-    settings: parsedSettings
+    books: INITIAL_BOOKS,
+    members: INITIAL_MEMBERS,
+    borrows: INITIAL_BORROWS,
+    logs: INITIAL_LOGS,
+    license: {
+      key: 'POLIMERSOFT-KUTUPHANE-99',
+      type: 'TAM',
+      ownerName: 'Polimersoft',
+      activationDate: '2026-07-16',
+      expiryDate: '2030-07-16'
+    },
+    users: INITIAL_USERS,
+    settings: INITIAL_SETTINGS
   };
 }
 
-// Local Storage Savers
+// Local Storage Savers (Optional: still save to localStorage as a cache)
 export function saveToStorage(key: string, data: any) {
   if (typeof window !== 'undefined') {
     localStorage.setItem(key, JSON.stringify(data));

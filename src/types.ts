@@ -70,6 +70,7 @@ export interface SystemStats {
 
 export interface AppSettings {
   dailyFineRate: number;
+  photo?: string;
 }
 
 export interface User {

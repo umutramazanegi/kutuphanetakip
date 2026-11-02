@@ -18,7 +18,6 @@ interface BorrowManagerProps {
   members: Member[];
   onBorrow: (bookId: string, memberId: string, dueDate: string) => void;
   onReturn: (borrowId: string) => void;
-  onBulkReturn: (borrowIds: string[]) => void;
   onEditBorrow: (updatedBorrow: Borrow) => void;
   onDeleteBorrows: (borrowIds: string[]) => void;
 }
@@ -29,7 +28,6 @@ export default function BorrowManager({
   members, 
   onBorrow, 
   onReturn,
-  onBulkReturn,
   onEditBorrow,
   onDeleteBorrows
 }: BorrowManagerProps) {
@@ -60,6 +58,9 @@ export default function BorrowManager({
   const [editReturnDate, setEditReturnDate] = useState('');
   const [editStatus, setEditStatus] = useState<'Active' | 'Returned' | 'Delayed'>('Active');
   const [editFine, setEditFine] = useState(0);
+
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
 
   // Set default due date to 14 days in the future
   const getDefaultDueDate = () => {
@@ -145,23 +146,25 @@ export default function BorrowManager({
   };
 
   const handleBulkDelete = () => {
-    if (window.confirm('Seçilen ödünç kayıtlarını silmek istediğinize emin misiniz?')) {
-      onDeleteBorrows(selectedIds);
-      setSelectedIds([]);
-    }
+    if (selectedIds.length === 0) return;
+    setShowBulkDeleteConfirm(true);
   };
 
-  const handleSingleDelete = (id: string, title: string) => {
-    if (window.confirm('Bu ödünç kaydını silmek istediğinize emin misiniz?')) {
-      onDeleteBorrows([id]);
-      setSelectedIds(prev => prev.filter(item => item !== id));
-    }
+  const confirmBulkDelete = () => {
+    onDeleteBorrows([...selectedIds]);
+    setSelectedIds([]);
+    setShowBulkDeleteConfirm(false);
   };
 
-  const handleBulkReturn = () => {
-    if (window.confirm(`${selectedIds.length} adet seçili kaydı teslim/iade olarak işaretlemek istiyor musunuz?`)) {
-      onBulkReturn(selectedIds);
-      setSelectedIds([]);
+  const handleSingleDelete = (id: string) => {
+    setDeleteConfirmId(id);
+  };
+
+  const confirmSingleDelete = () => {
+    if (deleteConfirmId) {
+      onDeleteBorrows([deleteConfirmId]);
+      setSelectedIds(prev => prev.filter(item => item !== deleteConfirmId));
+      setDeleteConfirmId(null);
     }
   };
 
@@ -358,15 +361,8 @@ export default function BorrowManager({
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <button
-                  onClick={handleBulkReturn}
-                  className="px-3.5 py-1.5 bg-primary-600 hover:bg-primary-700 text-white text-[11px] font-bold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1"
-                >
-                  <CheckCircle2 size={13} />
-                  Toplu İade Al
-                </button>
-                <button
                   onClick={handleBulkDelete}
-                  className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1"
+                  className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1 active:scale-95"
                 >
                   <Trash2 size={13} />
                   Seçilenleri Sil
@@ -471,7 +467,7 @@ export default function BorrowManager({
                               <Edit2 size={15} />
                             </button>
                             <button
-                              onClick={() => handleSingleDelete(b.id, b.bookTitle)}
+                              onClick={() => handleSingleDelete(b.id)}
                               className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
                               title="Kayıt Sil"
                             >
@@ -560,7 +556,7 @@ export default function BorrowManager({
                           <Edit2 size={13} />
                         </button>
                         <button
-                          onClick={() => handleSingleDelete(b.id, b.bookTitle)}
+                          onClick={() => handleSingleDelete(b.id)}
                           className="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-100 rounded-lg transition-all cursor-pointer"
                           title="Kayıt Sil"
                         >
@@ -876,6 +872,64 @@ export default function BorrowManager({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Single Delete Confirm Modal */}
+      {deleteConfirmId && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl border border-slate-100 flex flex-col items-center text-center">
+            <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center mb-4">
+              <AlertTriangle className="text-rose-600" size={24} />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800 mb-2">Kaydı Sil</h3>
+            <p className="text-sm text-slate-500 mb-6">
+              Bu ödünç kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+            </p>
+            <div className="flex w-full gap-3">
+              <button
+                onClick={() => setDeleteConfirmId(null)}
+                className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                onClick={confirmSingleDelete}
+                className="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-md transition-colors cursor-pointer"
+              >
+                Evet, Sil
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Confirm Modal */}
+      {showBulkDeleteConfirm && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 shadow-xl border border-slate-100 flex flex-col items-center text-center">
+            <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center mb-4">
+              <AlertTriangle className="text-rose-600" size={24} />
+            </div>
+            <h3 className="text-lg font-bold text-slate-800 mb-2">Kayıtları Sil</h3>
+            <p className="text-sm text-slate-500 mb-6">
+              Seçilen {selectedIds.length} ödünç kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+            </p>
+            <div className="flex w-full gap-3">
+              <button
+                onClick={() => setShowBulkDeleteConfirm(false)}
+                className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                onClick={confirmBulkDelete}
+                className="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-md transition-colors cursor-pointer"
+              >
+                Evet, Sil
+              </button>
+            </div>
           </div>
         </div>
       )}
