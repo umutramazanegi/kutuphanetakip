@@ -85,5 +85,6 @@ export interface User {
   panelTitle?: string;
   panelSubtitle?: string;
   photo?: string;
+  tenantId: string;
 }
 

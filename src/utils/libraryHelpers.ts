@@ -29,7 +29,8 @@ const INITIAL_USERS: User[] = [
     licenseStartDate: '2026-01-01',
     licenseEndDate: '2036-01-01',
     panelTitle: 'LIBRA-PRO',
-    panelSubtitle: 'Otomasyon Paneli'
+    panelSubtitle: 'Otomasyon Paneli',
+    tenantId: 'T1'
   },
   {
     id: 'U2',
@@ -41,7 +42,8 @@ const INITIAL_USERS: User[] = [
     licenseStartDate: '2026-05-16',
     licenseEndDate: '2026-08-16',
     panelTitle: 'LIBRA-PRO',
-    panelSubtitle: 'Görevli Paneli'
+    panelSubtitle: 'Görevli Paneli',
+    tenantId: 'T1'
   },
   {
     id: 'U3',
@@ -53,7 +55,8 @@ const INITIAL_USERS: User[] = [
     licenseStartDate: '2026-01-16',
     licenseEndDate: '2027-01-16',
     panelTitle: 'LIBRA-PRO',
-    panelSubtitle: 'Müşteri Portalı'
+    panelSubtitle: 'Müşteri Portalı',
+    tenantId: 'T1'
   }
 ];
 
@@ -180,9 +183,10 @@ export function syncBorrowings(borrows: Borrow[], currentDateStr: string, dailyF
 // API Endpoints
 const API_URL = '/api';
 
-export async function fetchAllData() {
+export async function fetchAllData(tenantId?: string) {
   try {
-    const response = await fetch(`${API_URL}/data`);
+    const url = tenantId ? `${API_URL}/data?tenantId=${tenantId}` : `${API_URL}/data`;
+    const response = await fetch(url);
     if (!response.ok) {
       console.warn(`API responded with status: ${response.status}`);
       throw new Error('API request failed');
@@ -194,19 +198,44 @@ export async function fetchAllData() {
       return getStoredData();
     }
 
-    return await response.json();
+    const data = await response.json();
+    
+    // Normalize user roles (trim trailing spaces from DB)
+    if (data.users && Array.isArray(data.users)) {
+      data.users = data.users.map((u: any) => ({
+        ...u,
+        role: (u.role || '').trim()
+      }));
+    }
+    
+    return data;
   } catch (err) {
     console.error('Error fetching data from API:', err);
     return getStoredData();
   }
 }
 
-export async function syncToDB(type: string, data: any) {
+export async function login(email: string, password: string): Promise<User | null> {
+  try {
+    const response = await fetch(`${API_URL}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (err) {
+    console.error('Login error:', err);
+    return null;
+  }
+}
+
+export async function syncToDB(type: string, data: any, tenantId?: string) {
   try {
     const response = await fetch(`${API_URL}/sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, data })
+      body: JSON.stringify({ type, data, tenantId })
     });
     return await response.json();
   } catch (err) {

@@ -6,53 +6,54 @@
 import React, { useState } from 'react';
 import { Mail, Lock, ShieldCheck, AlertTriangle, Key, ArrowRight, Info, LogIn } from 'lucide-react';
 import { User } from '../types';
-import { getDaysDifference } from '../utils/libraryHelpers';
+import { getDaysDifference, login } from '../utils/libraryHelpers';
 
 interface AuthScreenProps {
-  users: User[];
   onLogin: (user: User) => void;
 }
 
-export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
+export default function AuthScreen({ onLogin }: AuthScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setIsLoading(true);
 
-    const trimmedEmail = email.trim().toLowerCase();
-    const foundUser = users.find(u => u.email.toLowerCase() === trimmedEmail && u.password === password);
+    try {
+      const foundUser = await login(email.trim(), password);
 
-    if (!foundUser) {
-      setError('Geçersiz e-posta adresi veya şifre! Lütfen kontrol edip tekrar deneyin.');
-      return;
+      if (!foundUser) {
+        setError('Geçersiz e-posta adresi veya şifre! Lütfen kontrol edip tekrar deneyin.');
+        setIsLoading(false);
+        return;
+      }
+
+      // Check if user license is expired (relative to system current date 2026-07-16)
+      const systemToday = '2026-07-16';
+      const daysRemaining = getDaysDifference(systemToday, foundUser.licenseEndDate);
+
+      if (foundUser.role !== 'Admin' && daysRemaining <= 0) {
+        setError(`Süresi Dolan Kullanıcı Engeli: ${foundUser.name} hesabının lisans süresi ${foundUser.licenseEndDate} tarihinde dolmuştur (${Math.abs(daysRemaining)} gün önce). Sisteme girişiniz otomatik olarak engellenmiştir.`);
+        setIsLoading(false);
+        return;
+      }
+
+      onLogin(foundUser);
+    } catch (err) {
+      setError('Giriş yapılırken bir hata oluştu. Lütfen daha sonra tekrar deneyin.');
+    } finally {
+      setIsLoading(false);
     }
-
-    // Check if user license is expired (relative to system current date 2026-07-16)
-    const systemToday = '2026-07-16';
-    const daysRemaining = getDaysDifference(systemToday, foundUser.licenseEndDate);
-
-    if (foundUser.role !== 'Admin' && daysRemaining <= 0) {
-      setError(`Süresi Dolan Kullanıcı Engeli: ${foundUser.name} hesabının lisans süresi ${foundUser.licenseEndDate} tarihinde dolmuştur (${Math.abs(daysRemaining)} gün önce). Sisteme girişiniz otomatik olarak engellenmiştir.`);
-      return;
-    }
-
-    onLogin(foundUser);
   };
 
-  const fillAdmin = () => {
-    const adminUser = users.find(u => u.role === 'Admin');
-    if (adminUser) {
-      setEmail(adminUser.email);
-      setPassword(adminUser.password);
-      setError(null);
-      // Immediate login for "Quick Login" experience
-      setTimeout(() => {
-        onLogin(adminUser);
-      }, 100);
-    }
+  const fillAdmin = async () => {
+    setEmail('admin@kutuphane.com');
+    setPassword('admin');
+    setError(null);
   };
 
   return (
@@ -120,10 +121,11 @@ export default function AuthScreen({ users, onLogin }: AuthScreenProps) {
 
           <button
             type="submit"
-            className="w-full mt-2 py-2.5 bg-primary-600 hover:bg-primary-500 text-white font-semibold rounded-xl shadow-lg transition-all focus:outline-none active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 text-xs"
+            disabled={isLoading}
+            className="w-full mt-2 py-2.5 bg-primary-600 hover:bg-primary-500 text-white font-semibold rounded-xl shadow-lg transition-all focus:outline-none active:scale-[0.98] cursor-pointer flex items-center justify-center gap-1.5 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Sisteme Giriş Yap
-            <ArrowRight size={14} />
+            {isLoading ? 'Giriş Yapılıyor...' : 'Sisteme Giriş Yap'}
+            {!isLoading && <ArrowRight size={14} />}
           </button>
 
           <button

@@ -24,6 +24,7 @@ interface AdminPanelProps {
   onChangeTheme: (color: string) => void;
   settings: AppSettings;
   onChangeFineRate: (rate: number) => void;
+  tenantId: string;
 }
 
 const themes = [
@@ -46,7 +47,8 @@ export default function AdminPanel({
   themeColor,
   onChangeTheme,
   settings,
-  onChangeFineRate
+  onChangeFineRate,
+  tenantId
 }: AdminPanelProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('All');
@@ -148,12 +150,13 @@ export default function AdminPanel({
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
-        role: role,
+        role: role.trim() as any,
         licenseDuration: effectiveDuration,
         licenseStartDate: newStartDate,
         licenseEndDate: role === 'Admin' ? '2036-07-16' : newEndDate,
         panelTitle: userPanelTitle.trim() || undefined,
-        panelSubtitle: userPanelSubtitle.trim() || undefined
+        panelSubtitle: userPanelSubtitle.trim() || undefined,
+        tenantId: editingUser.tenantId
       };
       onEditUser(updated);
     } else {
@@ -167,12 +170,13 @@ export default function AdminPanel({
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
-        role,
+        role: role.trim() as any,
         licenseDuration: effectiveDuration,
         licenseStartDate: startDate,
         licenseEndDate: endDate,
         panelTitle: userPanelTitle.trim() || undefined,
-        panelSubtitle: userPanelSubtitle.trim() || undefined
+        panelSubtitle: userPanelSubtitle.trim() || undefined,
+        tenantId: tenantId
       };
       onAddUser(newUser);
     }
@@ -207,9 +211,9 @@ export default function AdminPanel({
     
     const matchesRole = 
       selectedRoleFilter === 'All' || 
-      (selectedRoleFilter === 'Admin' && u.role === 'Admin') ||
-      (selectedRoleFilter === 'Görevli' && u.role === 'Görevli') ||
-      (selectedRoleFilter === 'Müşteri' && u.role === 'Müşteri');
+      (selectedRoleFilter === 'Admin' && u.role.trim() === 'Admin') ||
+      (selectedRoleFilter === 'Görevli' && u.role.trim() === 'Görevli') ||
+      (selectedRoleFilter === 'Müşteri' && u.role.trim() === 'Müşteri');
 
     return matchesSearch && matchesRole;
   });
@@ -309,8 +313,8 @@ export default function AdminPanel({
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm ${
-                            user.role === 'Admin' ? 'bg-primary-100 text-primary-700' :
-                            user.role === 'Görevli' ? 'bg-emerald-100 text-emerald-700' :
+                            user.role.trim() === 'Admin' ? 'bg-primary-100 text-primary-700' :
+                            user.role.trim() === 'Görevli' ? 'bg-emerald-100 text-emerald-700' :
                             'bg-amber-100 text-amber-700'
                           }`}>
                             {user.name.charAt(0).toUpperCase()}
@@ -330,12 +334,12 @@ export default function AdminPanel({
                       {/* Role */}
                       <td className="px-6 py-4">
                         <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] border ${
-                          user.role === 'Admin' ? 'bg-primary-50 border-primary-100 text-primary-700' :
-                          user.role === 'Görevli' ? 'bg-emerald-50 border-emerald-100 text-emerald-700' :
+                          user.role.trim() === 'Admin' ? 'bg-primary-50 border-primary-100 text-primary-700' :
+                          user.role.trim() === 'Görevli' ? 'bg-emerald-50 border-emerald-100 text-emerald-700' :
                           'bg-amber-50 border-amber-100 text-amber-700'
                         }`}>
-                          {user.role === 'Admin' ? 'Sistem Yöneticisi' : 
-                           user.role === 'Görevli' ? 'Kütüphane Görevlisi' : 'Müşteri'}
+                          {user.role.trim() === 'Admin' ? 'Sistem Yöneticisi' : 
+                           user.role.trim() === 'Görevli' ? 'Kütüphane Görevlisi' : 'Müşteri'}
                         </span>
                       </td>
 
@@ -356,14 +360,14 @@ export default function AdminPanel({
                           </div>
                           <div className="flex items-center gap-1 font-bold text-slate-700">
                             <span className="text-[9px] text-slate-400 uppercase font-bold w-12">Bitiş:</span>
-                            <span>{user.role === 'Admin' ? 'Sınırsız' : user.licenseEndDate}</span>
+                            <span>{user.role.trim() === 'Admin' ? 'Sınırsız' : user.licenseEndDate}</span>
                           </div>
                         </div>
                       </td>
 
                       {/* Dynamic Remaining Days & Status */}
                       <td className="px-6 py-4">
-                        {user.role === 'Admin' ? (
+                        {user.role.trim() === 'Admin' ? (
                           <div className="flex items-center gap-1 text-primary-600 font-bold">
                             <Sparkles size={14} />
                             <span>Ömür Boyu Lisans</span>
@@ -405,7 +409,7 @@ export default function AdminPanel({
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           {/* Fast Extension Dropdown for non-admin */}
-                          {user.role !== 'Admin' && (
+                          {user.role.trim() !== 'Admin' && (
                             <div className="relative group/extend">
                               <button
                                 className="px-2 py-1.5 bg-primary-50 hover:bg-primary-100 border border-primary-100 text-primary-700 font-bold rounded-lg text-[10px] flex items-center gap-1 cursor-pointer transition-colors"
@@ -643,7 +647,7 @@ export default function AdminPanel({
                 </div>
               )}
 
-              {editingUser?.role === 'Admin' && (
+              {editingUser?.role?.trim() === 'Admin' && (
                 <div className="p-3 bg-primary-50 border border-primary-100 rounded-xl text-xs text-primary-700">
                   Sistem Yöneticisi hesabı sınırsız ömür boyu lisansa sahiptir. Lisans süresi kısıtlanamaz.
                 </div>

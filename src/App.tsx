@@ -52,32 +52,26 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', themeColor);
   }, [themeColor]);
 
-  // Initial Data Fetch
+  // Fetch tenant data when user logs in
   React.useEffect(() => {
-    const loadData = async () => {
-      try {
-        const data = await fetchAllData();
-        setBooks(data.books || []);
-        setMembers(data.members || []);
-        setBorrows(data.borrows || []);
-        setLogs(data.logs || []);
-        setLicense(data.license || null);
-        setUsers(data.users || []);
-        setSettings(data.settings || { dailyFineRate: 5.0 });
-      } catch (err) {
-        console.error("Data load failed:", err);
-        const fallback = getStoredData();
-        setBooks(fallback.books);
-        setMembers(fallback.members);
-        setBorrows(fallback.borrows);
-        setLogs(fallback.logs);
-        setLicense(fallback.license);
-        setUsers(fallback.users);
-        setSettings(fallback.settings);
-      }
-    };
-    loadData();
-  }, []);
+    if (currentUser) {
+      const loadTenantData = async () => {
+        try {
+          const data = await fetchAllData(currentUser.tenantId);
+          setBooks(data.books || []);
+          setMembers(data.members || []);
+          setBorrows(data.borrows || []);
+          setLogs(data.logs || []);
+          setLicense(data.license || null);
+          setUsers(data.users || []);
+          setSettings(data.settings || { dailyFineRate: 5.0 });
+        } catch (err) {
+          console.error("Tenant data load failed:", err);
+        }
+      };
+      loadTenantData();
+    }
+  }, [currentUser?.id]);
 
   // Orphaned Borrows Cleanup (Clean records of deleted members)
   React.useEffect(() => {
@@ -114,7 +108,7 @@ export default function App() {
 
   // Panel title change handler
   const handleChangePanelTitle = async (title: string, subtitle: string, photo?: string) => {
-    if (currentUser?.role === 'Admin') {
+    if (currentUser?.role?.trim() === 'Admin') {
       setPanelTitle(title);
       setPanelSubtitle(subtitle);
       localStorage.setItem('lib_panel_title', title);
@@ -123,7 +117,7 @@ export default function App() {
       if (photo !== undefined) {
         const updatedSettings = { ...settings, photo };
         setSettings(updatedSettings);
-        syncToDB('settings', updatedSettings);
+        syncToDB('settings', updatedSettings, currentUser?.tenantId);
       }
     }
 
@@ -150,17 +144,17 @@ export default function App() {
   };
 
   const handleChangeFineRate = (rate: number) => {
-    if (currentUser?.role !== 'Admin') return;
+    if (currentUser?.role?.trim() !== 'Admin') return;
     
     const updatedSettings = { ...settings, dailyFineRate: rate };
     setSettings(updatedSettings);
-    syncToDB('settings', updatedSettings);
+    syncToDB('settings', updatedSettings, currentUser?.tenantId);
     
     // Also sync existing borrows with new rate
     const todayStr = '2026-07-16';
     const updatedBorrows = syncBorrowings(borrows, todayStr, rate);
     setBorrows(updatedBorrows);
-    syncToDB('borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
 
     addLog('SİSTEM_AYARI', `Günlük gecikme ceza ücreti ${rate} TL olarak güncellendi.`);
   };
@@ -169,7 +163,7 @@ export default function App() {
   const handleAddUser = (newUser: User) => {
     const updated = [newUser, ...users];
     setUsers(updated);
-    syncToDB('users', updated);
+    syncToDB('users', updated, currentUser?.tenantId);
     addLog('KULLANICI_EKLEME', `"${newUser.name}" (${newUser.role}) isimli yeni kullanıcı sisteme eklendi.`);
   };
 
@@ -203,7 +197,7 @@ export default function App() {
     if (!userToDelete) return;
     const updated = users.filter(u => u.id !== id);
     setUsers(updated);
-    syncToDB('users', updated);
+    syncToDB('users', updated, currentUser?.tenantId);
     addLog('KULLANICI_SİLME', `"${userToDelete.name}" kullanıcısı sistemden silindi.`);
   };
 
@@ -211,14 +205,14 @@ export default function App() {
   const handleAddBook = (newBook: Book) => {
     const updated = [newBook, ...books];
     setBooks(updated);
-    syncToDB('books', updated);
+    syncToDB('books', updated, currentUser?.tenantId);
     addLog('KİTAP_EKLEME', `"${newBook.title}" (Yazar: ${newBook.author}) isimli yeni kitap envantere kaydedildi.`);
   };
 
   const handleEditBook = (updatedBook: Book) => {
     const updated = books.map(b => b.id === updatedBook.id ? updatedBook : b);
     setBooks(updated);
-    syncToDB('books', updated);
+    syncToDB('books', updated, currentUser?.tenantId);
     addLog('KİTAP_GÜNCELLEME', `"${updatedBook.title}" isimli kitabın envanter bilgileri ve stok adedi güncellendi.`);
   };
 
@@ -228,7 +222,7 @@ export default function App() {
 
     const updated = books.filter(b => b.id !== id);
     setBooks(updated);
-    syncToDB('books', updated);
+    syncToDB('books', updated, currentUser?.tenantId);
     addLog('KİTAP_SİLME', `"${book.title}" isimli kitap kütüphane envanterinden tamamen kaldırıldı.`);
   };
 
@@ -236,14 +230,14 @@ export default function App() {
   const handleAddMember = (newMember: Member) => {
     const updated = [newMember, ...members];
     setMembers(updated);
-    syncToDB('members', updated);
+    syncToDB('members', updated, currentUser?.tenantId);
     addLog('ÜYE_KAYIT', `"${newMember.name} ${newMember.surname}" isimli yeni üye kaydı tamamlandı.`);
   };
 
   const handleEditMember = (updatedMember: Member) => {
     const updated = members.map(m => m.id === updatedMember.id ? updatedMember : m);
     setMembers(updated);
-    syncToDB('members', updated);
+    syncToDB('members', updated, currentUser?.tenantId);
     addLog('ÜYE_GÜNCELLEME', `"${updatedMember.name} ${updatedMember.surname}" üyesinin iletişim ve hesap bilgileri güncellendi.`);
   };
 
@@ -257,12 +251,12 @@ export default function App() {
     // 1. Update Members
     const updatedMembers = members.filter(m => m.id !== id);
     setMembers(updatedMembers);
-    syncToDB('members', updatedMembers);
+    syncToDB('members', updatedMembers, currentUser?.tenantId);
 
     // 2. Update Borrows
     const updatedBorrows = borrows.filter(b => b.memberId !== id);
     setBorrows(updatedBorrows);
-    syncToDB('borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
 
     // 3. Update Books stock if needed
     if (memberActiveBorrows.length > 0) {
@@ -277,7 +271,7 @@ export default function App() {
         return book;
       });
       setBooks(updatedBooks);
-      syncToDB('books', updatedBooks);
+      syncToDB('books', updatedBooks, currentUser?.tenantId);
     }
 
     addLog('ÜYE_SİLME', `"${member.name} ${member.surname}" isimli üyenin kayıt hesabı ve ${memberAllBorrows.length} adet ödünç kaydı silindi.`);
@@ -308,8 +302,8 @@ export default function App() {
     setBorrows(updatedBorrows);
     setBooks(updatedBooks);
     
-    syncToDB('borrows', updatedBorrows);
-    syncToDB('books', updatedBooks);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
+    syncToDB('books', updatedBooks, currentUser?.tenantId);
     
     addLog('ÖDÜNÇ_VERME', `"${book.title}" kitabı, "${member.name} ${member.surname}" isimli üyeye ödünç verildi.`);
   };
@@ -321,7 +315,7 @@ export default function App() {
 
     const returnDateStr = new Date().toISOString().split('T')[0];
     const daysLate = getDaysDifference(borrow.dueDate, returnDateStr);
-    const finalFine = daysLate > 0 ? daysLate * settings.dailyFineRate : 0;
+    const finalFine = daysLate > 0 ? daysLate * (settings?.dailyFineRate ?? 5.0) : 0;
 
     const updatedBorrows = borrows.map(b => b.id === borrowId ? {
       ...b,
@@ -338,8 +332,8 @@ export default function App() {
     setBorrows(updatedBorrows);
     setBooks(updatedBooks);
     
-    syncToDB('borrows', updatedBorrows);
-    syncToDB('books', updatedBooks);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
+    syncToDB('books', updatedBooks, currentUser?.tenantId);
     
     addLog('İADE_ALMA', `"${borrow.bookTitle}" isimli kitap, "${borrow.memberName}" üyesinden iade alındı. Tahsil edilen ceza: ${finalFine} TL.`);
   };
@@ -385,8 +379,8 @@ export default function App() {
     setBorrows(updatedBorrows);
     setBooks(updatedBooks);
     
-    syncToDB('borrows', updatedBorrows);
-    syncToDB('books', updatedBooks);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
+    syncToDB('books', updatedBooks, currentUser?.tenantId);
     
     addLog('İADE_ALMA', `${returnCount} adet kitap toplu olarak iade alındı.`);
   };
@@ -413,11 +407,11 @@ export default function App() {
           : b
       );
       setBooks(updatedBooks);
-      syncToDB('books', updatedBooks);
+      syncToDB('books', updatedBooks, currentUser?.tenantId);
     }
 
     setBorrows(updatedBorrows);
-    syncToDB('borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
     addLog('ÖDÜNÇ_DÜZENLEME', `"${updatedBorrow.bookTitle}" ödünç işlemi güncellendi (Üye: ${updatedBorrow.memberName}).`);
   };
 
@@ -431,7 +425,7 @@ export default function App() {
     // 1. Update Borrows
     const updatedBorrows = borrows.filter(b => !borrowIds.includes(b.id));
     setBorrows(updatedBorrows);
-    syncToDB('borrows', updatedBorrows);
+    syncToDB('borrows', updatedBorrows, currentUser?.tenantId);
 
     // 2. Update Books stock if needed
     if (activeBorrowsToDelete.length > 0) {
@@ -450,7 +444,7 @@ export default function App() {
         return book;
       });
       setBooks(updatedBooks);
-      syncToDB('books', updatedBooks);
+      syncToDB('books', updatedBooks, currentUser?.tenantId);
     }
 
     addLog('ÖDÜNÇ_SİLME', `${borrowIds.length} adet ödünç verme hareketi silindi.`);
@@ -470,12 +464,12 @@ export default function App() {
     setLogs(restoredData.logs);
     setLicense(restoredData.license);
 
-    syncToDB('books', restoredData.books);
-    syncToDB('members', restoredData.members);
-    syncToDB('borrows', restoredData.borrows);
-    syncToDB('logs', restoredData.logs);
+    syncToDB('books', restoredData.books, currentUser?.tenantId);
+    syncToDB('members', restoredData.members, currentUser?.tenantId);
+    syncToDB('borrows', restoredData.borrows, currentUser?.tenantId);
+    syncToDB('logs', restoredData.logs, currentUser?.tenantId);
     if (restoredData.license) {
-      syncToDB('license', restoredData.license);
+      syncToDB('license', restoredData.license, currentUser?.tenantId);
     }
 
     // Append log about backup recovery
@@ -491,7 +485,7 @@ export default function App() {
       ...restoredData.logs
     ];
     setLogs(updatedLogs);
-    syncToDB('logs', updatedLogs);
+    syncToDB('logs', updatedLogs, currentUser?.tenantId);
   };
 
   const handleRestoreUserPanel = (panelData: {
@@ -521,7 +515,7 @@ export default function App() {
       localStorage.setItem('lib_theme_color', panelData.themeColor);
     }
 
-    if (currentUser.role === 'Admin') {
+    if (currentUser.role.trim() === 'Admin') {
       if (panelData.panelTitle) {
         setPanelTitle(panelData.panelTitle);
         localStorage.setItem('lib_panel_title', panelData.panelTitle);
@@ -533,7 +527,7 @@ export default function App() {
       if (panelData.photo !== undefined) {
         const updatedSettings = { ...settings, photo: panelData.photo };
         setSettings(updatedSettings);
-        syncToDB('settings', updatedSettings);
+        syncToDB('settings', updatedSettings, currentUser?.tenantId);
       }
     }
 
@@ -545,8 +539,9 @@ export default function App() {
 
   // Custom login handler to set default tab dynamically based on role
   const handleLogin = (user: User) => {
-    setCurrentUser(user);
-    if (user.role === 'Admin') {
+    const normalizedUser = { ...user, role: user.role.trim() };
+    setCurrentUser(normalizedUser);
+    if (normalizedUser.role === 'Admin') {
       setActiveTab('admin_panel');
     } else {
       setActiveTab('dashboard');
@@ -555,7 +550,7 @@ export default function App() {
 
   // If no user is logged in, show the login screen
   if (!currentUser) {
-    return <AuthScreen users={users} onLogin={handleLogin} />;
+    return <AuthScreen onLogin={handleLogin} />;
   }
 
   // Active navigation items mapping
@@ -745,7 +740,7 @@ export default function App() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-slate-200 truncate">{currentUser?.name}</p>
-                <p className="text-[10px] text-slate-400 truncate font-medium">{currentUser?.role === 'Admin' ? 'Yönetici' : currentUser?.role}</p>
+                <p className="text-[10px] text-slate-400 truncate font-medium">{currentUser?.role?.trim() === 'Admin' ? 'Yönetici' : currentUser?.role}</p>
               </div>
             </div>
 
@@ -844,7 +839,7 @@ export default function App() {
                     members={members}
                     borrows={borrows}
                     logs={logs}
-                    showLogs={currentUser?.role === 'Admin'}
+                    showLogs={currentUser?.role?.trim() === 'Admin'}
                     settings={settings}
                   />
                 )}
@@ -874,10 +869,10 @@ export default function App() {
                     onChangeTheme={handleChangeTheme}
                     settings={settings}
                     onChangeFineRate={handleChangeFineRate}
-                    isAdmin={currentUser?.role === 'Admin'}
+                    isAdmin={currentUser?.role?.trim() === 'Admin'}
                   />
                 )}
-                {activeTab === 'customer_portal' && currentUser?.role === 'Müşteri' && (
+                {activeTab === 'customer_portal' && currentUser?.role?.trim() === 'Müşteri' && (
                   <CustomerDashboard
                     user={currentUser}
                     borrows={borrows}
@@ -888,7 +883,7 @@ export default function App() {
                     }}
                   />
                 )}
-                {activeTab === 'admin_panel' && currentUser?.role === 'Admin' && (
+                {activeTab === 'admin_panel' && currentUser?.role?.trim() === 'Admin' && (
                   <AdminPanel
                     users={users}
                     onAddUser={handleAddUser}
@@ -902,6 +897,7 @@ export default function App() {
                     onChangeTheme={handleChangeTheme}
                     settings={settings}
                     onChangeFineRate={handleChangeFineRate}
+                    tenantId={currentUser.tenantId}
                   />
                 )}
               </motion.div>

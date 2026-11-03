@@ -74,8 +74,9 @@ async function initializeDatabase() {
       licenseEndDate NVARCHAR(50),
       panelTitle NVARCHAR(100),
       panelSubtitle NVARCHAR(100),
-      profilePic NVARCHAR(MAX),
-      themeColor NVARCHAR(50)
+      photo NVARCHAR(MAX),
+      themeColor NVARCHAR(50),
+      tenantId NVARCHAR(50)
     )`,
     // Books Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Books' AND xtype='U')
@@ -91,7 +92,8 @@ async function initializeDatabase() {
       availableStock INT,
       shelf NVARCHAR(50),
       addedDate NVARCHAR(50),
-      barcode NVARCHAR(100)
+      barcode NVARCHAR(100),
+      tenantId NVARCHAR(50)
     )`,
     // Members Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Members' AND xtype='U')
@@ -103,7 +105,8 @@ async function initializeDatabase() {
       phone NVARCHAR(20),
       email NVARCHAR(100),
       registrationDate NVARCHAR(50),
-      status NVARCHAR(50)
+      status NVARCHAR(50),
+      tenantId NVARCHAR(50)
     )`,
     // Borrows Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Borrows' AND xtype='U')
@@ -117,7 +120,8 @@ async function initializeDatabase() {
       dueDate NVARCHAR(50),
       returnDate NVARCHAR(50),
       status NVARCHAR(50),
-      fine DECIMAL(10, 2)
+      fine DECIMAL(10, 2),
+      tenantId NVARCHAR(50)
     )`,
     // Logs Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Logs' AND xtype='U')
@@ -126,13 +130,16 @@ async function initializeDatabase() {
       timestamp NVARCHAR(50),
       action NVARCHAR(100),
       [user] NVARCHAR(100),
-      details NVARCHAR(MAX)
+      details NVARCHAR(MAX),
+      tenantId NVARCHAR(50)
     )`,
     // Settings Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='Settings' AND xtype='U')
     CREATE TABLE Settings (
-      [key] NVARCHAR(100) PRIMARY KEY,
-      value NVARCHAR(MAX)
+      tenantId NVARCHAR(50),
+      [key] NVARCHAR(100),
+      value NVARCHAR(MAX),
+      PRIMARY KEY (tenantId, [key])
     )`,
     // License Table
     `IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='License' AND xtype='U')
@@ -141,7 +148,8 @@ async function initializeDatabase() {
       type NVARCHAR(50),
       ownerName NVARCHAR(200),
       activationDate NVARCHAR(50),
-      expiryDate NVARCHAR(50)
+      expiryDate NVARCHAR(50),
+      tenantId NVARCHAR(50)
     )`
   ];
 
@@ -151,14 +159,58 @@ async function initializeDatabase() {
     }
     console.log('✅ Database tables checked/created');
 
+    // MIGRATION: Add tenantId column to existing tables if missing
+    const tablesToMigrate = ['Users', 'Books', 'Members', 'Borrows', 'Logs', 'License', 'Settings'];
+    for (const tableName of tablesToMigrate) {
+      const migrationQuery = `
+        IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('${tableName}') AND name = 'tenantId')
+        BEGIN
+          ALTER TABLE ${tableName} ADD tenantId NVARCHAR(50);
+        END
+      `;
+      await pool.request().query(migrationQuery);
+    }
+
+    // Special migration for Settings Table Primary Key
+    const settingsPkQuery = `
+      IF EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_NAME = 'Settings' AND CONSTRAINT_TYPE = 'PRIMARY KEY')
+      BEGIN
+        -- Check if PK is only on 'key'
+        IF EXISTS (
+          SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
+          WHERE TABLE_NAME = 'Settings' AND COLUMN_NAME = 'key' 
+          AND CONSTRAINT_NAME = (SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_NAME = 'Settings' AND CONSTRAINT_TYPE = 'PRIMARY KEY')
+          GROUP BY CONSTRAINT_NAME HAVING COUNT(*) = 1
+        )
+        BEGIN
+          DECLARE @PKName NVARCHAR(200);
+          SELECT @PKName = CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_NAME = 'Settings' AND CONSTRAINT_TYPE = 'PRIMARY KEY';
+          EXEC('ALTER TABLE Settings DROP CONSTRAINT ' + @PKName);
+          ALTER TABLE Settings ALTER COLUMN tenantId NVARCHAR(50) NOT NULL;
+          ALTER TABLE Settings ALTER COLUMN [key] NVARCHAR(100) NOT NULL;
+          ALTER TABLE Settings ADD PRIMARY KEY (tenantId, [key]);
+        END
+      END
+    `;
+    await pool.request().query(settingsPkQuery);
+
+    console.log('✅ Database migrations applied');
+
+    // MIGRATION: Set default tenantId for existing null records
+    for (const tableName of tablesToMigrate) {
+      const updateNullsQuery = `UPDATE ${tableName} SET tenantId = 'T1' WHERE tenantId IS NULL`;
+      await pool.request().query(updateNullsQuery);
+    }
+    console.log('✅ Default tenantId applied to existing records');
+
     // Check if seeding is needed
     const userCount = await pool.request().query('SELECT COUNT(*) as count FROM Users');
     if (userCount.recordset[0].count === 0) {
       console.log('🌱 Seeding database with initial data...');
       const initialUsers = [
-        { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: '2026-01-01', licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli' },
-        { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '3 Aylık', licenseStartDate: '2026-05-16', licenseEndDate: '2026-08-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli' },
-        { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: '2026-01-16', licenseEndDate: '2027-01-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı' }
+        { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: '2026-01-01', licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli', tenantId: 'T1' },
+        { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '3 Aylık', licenseStartDate: '2026-05-16', licenseEndDate: '2026-08-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli', tenantId: 'T1' },
+        { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: '2026-01-16', licenseEndDate: '2027-01-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı', tenantId: 'T1' }
       ];
 
       for (const user of initialUsers) {
@@ -173,12 +225,13 @@ async function initializeDatabase() {
           .input('licenseEndDate', sql.NVarChar, user.licenseEndDate)
           .input('panelTitle', sql.NVarChar, user.panelTitle)
           .input('panelSubtitle', sql.NVarChar, user.panelSubtitle)
-          .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle)');
+          .input('tenantId', sql.NVarChar, user.tenantId)
+          .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle, tenantId) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle, @tenantId)');
       }
       
       const initialBooks = [
-        { id: 'B1', title: 'Nutuk', author: 'Mustafa Kemal Atatürk', isbn: '9789751601247', category: 'Tarih', publisher: 'Türk Tarih Kurumu', publishYear: 1927, totalStock: 5, availableStock: 4, shelf: 'A-1', addedDate: '2026-01-10' },
-        { id: 'B2', title: 'Sineklerin Tanrısı', author: 'William Golding', isbn: '9789750719387', category: 'Roman', publisher: 'Can Yayınları', publishYear: 1954, totalStock: 3, availableStock: 2, shelf: 'B-3', addedDate: '2026-02-15' }
+        { id: 'B1', title: 'Nutuk', author: 'Mustafa Kemal Atatürk', isbn: '9789751601247', category: 'Tarih', publisher: 'Türk Tarih Kurumu', publishYear: 1927, totalStock: 5, availableStock: 4, shelf: 'A-1', addedDate: '2026-01-10', tenantId: 'T1' },
+        { id: 'B2', title: 'Sineklerin Tanrısı', author: 'William Golding', isbn: '9789750719387', category: 'Roman', publisher: 'Can Yayınları', publishYear: 1954, totalStock: 3, availableStock: 2, shelf: 'B-3', addedDate: '2026-02-15', tenantId: 'T1' }
       ];
       for (const book of initialBooks) {
         await pool.request()
@@ -193,27 +246,65 @@ async function initializeDatabase() {
           .input('availableStock', sql.Int, book.availableStock)
           .input('shelf', sql.NVarChar, book.shelf)
           .input('addedDate', sql.NVarChar, book.addedDate)
-          .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate)');
+          .input('tenantId', sql.NVarChar, book.tenantId)
+          .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate, tenantId) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate, @tenantId)');
       }
 
       console.log('✅ Seeding completed');
+    }
+
+    // Ensure initial settings exist
+    const settingsCount = await pool.request().query("SELECT COUNT(*) as count FROM Settings WHERE tenantId = 'T1'");
+    if (settingsCount.recordset[0].count === 0) {
+      console.log('🌱 Seeding default settings...');
+      await pool.request()
+        .input('tenantId', sql.NVarChar, 'T1')
+        .input('key', sql.NVarChar, 'dailyFineRate')
+        .input('value', sql.NVarChar, '5.0')
+        .query('INSERT INTO Settings (tenantId, [key], value) VALUES (@tenantId, @key, @value)');
     }
   } catch (err) {
     console.error('❌ Database initialization error:', err);
   }
 }
 
+// Login Route
+app.post('/api/login', async (req, res) => {
+  if (!pool) return res.status(503).json({ error: 'Database not connected' });
+  const { email, password } = req.body;
+  try {
+    const result = await pool.request()
+      .input('email', sql.NVarChar, email)
+      .input('password', sql.NVarChar, password)
+      .query('SELECT * FROM Users WHERE email = @email AND password = @password');
+    
+    if (result.recordset.length > 0) {
+      const user = result.recordset[0];
+      // Normalize role
+      user.role = (user.role || '').trim();
+      res.json(user);
+    } else {
+      res.status(401).json({ error: 'Invalid credentials' });
+    }
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // API Routes
 app.get('/api/data', async (req, res) => {
   if (!pool) return res.status(503).json({ error: 'Database not connected' });
+  const { tenantId } = req.query;
+  if (!tenantId) return res.status(400).json({ error: 'tenantId is required' });
+
   try {
-    const books = await pool.request().query('SELECT * FROM Books');
-    const members = await pool.request().query('SELECT * FROM Members');
-    const borrows = await pool.request().query('SELECT * FROM Borrows');
-    const logs = await pool.request().query('SELECT * FROM Logs');
-    const users = await pool.request().query('SELECT * FROM Users');
-    const settings = await pool.request().query('SELECT * FROM Settings');
-    const license = await pool.request().query('SELECT TOP 1 * FROM License');
+    const books = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Books WHERE tenantId = @tid');
+    const members = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Members WHERE tenantId = @tid');
+    const borrows = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Borrows WHERE tenantId = @tid');
+    const logs = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Logs WHERE tenantId = @tid');
+    const users = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Users WHERE tenantId = @tid');
+    const settings = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT * FROM Settings WHERE tenantId = @tid');
+    const license = await pool.request().input('tid', sql.NVarChar, tenantId).query('SELECT TOP 1 * FROM License WHERE tenantId = @tid');
 
     const settingsObj: any = {};
     settings.recordset.forEach(row => {
@@ -236,11 +327,13 @@ app.get('/api/data', async (req, res) => {
 
 app.post('/api/sync', async (req, res) => {
   if (!pool) return res.status(503).json({ error: 'Database not connected' });
-  const { type, data } = req.body;
+  const { type, data, tenantId } = req.body;
+  if (!tenantId) return res.status(400).json({ error: 'tenantId is required' });
+
   try {
-    const request = pool.request();
+    const request = pool.request().input('tid', sql.NVarChar, tenantId);
     if (type === 'books') {
-      await request.query('DELETE FROM Books');
+      await request.query('DELETE FROM Books WHERE tenantId = @tid');
       for (const item of data) {
         await pool.request()
           .input('id', sql.NVarChar, item.id)
@@ -255,10 +348,11 @@ app.post('/api/sync', async (req, res) => {
           .input('shelf', sql.NVarChar, item.shelf)
           .input('addedDate', sql.NVarChar, item.addedDate)
           .input('barcode', sql.NVarChar, item.barcode || '')
-          .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate, barcode) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate, @barcode)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Books (id, title, author, isbn, category, publisher, publishYear, totalStock, availableStock, shelf, addedDate, barcode, tenantId) VALUES (@id, @title, @author, @isbn, @category, @publisher, @publishYear, @totalStock, @availableStock, @shelf, @addedDate, @barcode, @tid)');
       }
     } else if (type === 'members') {
-      await request.query('DELETE FROM Members');
+      await request.query('DELETE FROM Members WHERE tenantId = @tid');
       for (const item of data) {
         await pool.request()
           .input('id', sql.NVarChar, item.id)
@@ -269,10 +363,11 @@ app.post('/api/sync', async (req, res) => {
           .input('email', sql.NVarChar, item.email)
           .input('registrationDate', sql.NVarChar, item.registrationDate)
           .input('status', sql.NVarChar, item.status)
-          .query('INSERT INTO Members (id, name, surname, tcNo, phone, email, registrationDate, status) VALUES (@id, @name, @surname, @tcNo, @phone, @email, @registrationDate, @status)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Members (id, name, surname, tcNo, phone, email, registrationDate, status, tenantId) VALUES (@id, @name, @surname, @tcNo, @phone, @email, @registrationDate, @status, @tid)');
       }
     } else if (type === 'borrows') {
-      await request.query('DELETE FROM Borrows');
+      await request.query('DELETE FROM Borrows WHERE tenantId = @tid');
       for (const item of data) {
         await pool.request()
           .input('id', sql.NVarChar, item.id)
@@ -285,10 +380,11 @@ app.post('/api/sync', async (req, res) => {
           .input('returnDate', sql.NVarChar, item.returnDate)
           .input('status', sql.NVarChar, item.status)
           .input('fine', sql.Decimal(10, 2), item.fine)
-          .query('INSERT INTO Borrows (id, bookId, bookTitle, memberId, memberName, borrowDate, dueDate, returnDate, status, fine) VALUES (@id, @bookId, @bookTitle, @memberId, @memberName, @borrowDate, @dueDate, @returnDate, @status, @fine)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Borrows (id, bookId, bookTitle, memberId, memberName, borrowDate, dueDate, returnDate, status, fine, tenantId) VALUES (@id, @bookId, @bookTitle, @memberId, @memberName, @borrowDate, @dueDate, @returnDate, @status, @fine, @tid)');
       }
     } else if (type === 'users') {
-      await request.query('DELETE FROM Users');
+      await request.query('DELETE FROM Users WHERE tenantId = @tid');
       for (const item of data) {
         await pool.request()
           .input('id', sql.NVarChar, item.id)
@@ -301,12 +397,13 @@ app.post('/api/sync', async (req, res) => {
           .input('licenseEndDate', sql.NVarChar, item.licenseEndDate)
           .input('panelTitle', sql.NVarChar, item.panelTitle)
           .input('panelSubtitle', sql.NVarChar, item.panelSubtitle)
-          .input('profilePic', sql.NVarChar, item.profilePic || null)
+          .input('photo', sql.NVarChar, item.photo || null)
           .input('themeColor', sql.NVarChar, item.themeColor || null)
-          .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle, profilePic, themeColor) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle, @profilePic, @themeColor)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle, photo, themeColor, tenantId) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle, @photo, @themeColor, @tid)');
       }
     } else if (type === 'logs') {
-      await request.query('DELETE FROM Logs');
+      await request.query('DELETE FROM Logs WHERE tenantId = @tid');
       for (const item of data) {
         await pool.request()
           .input('id', sql.NVarChar, item.id)
@@ -314,18 +411,20 @@ app.post('/api/sync', async (req, res) => {
           .input('action', sql.NVarChar, item.action)
           .input('user', sql.NVarChar, item.user)
           .input('details', sql.NVarChar, item.details)
-          .query('INSERT INTO Logs (id, timestamp, action, [user], details) VALUES (@id, @timestamp, @action, @user, @details)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Logs (id, timestamp, action, [user], details, tenantId) VALUES (@id, @timestamp, @action, @user, @details, @tid)');
       }
     } else if (type === 'settings') {
-      await request.query('DELETE FROM Settings');
+      await request.query('DELETE FROM Settings WHERE tenantId = @tid');
       for (const [key, value] of Object.entries(data)) {
         await pool.request()
           .input('key', sql.NVarChar, key)
           .input('value', sql.NVarChar, String(value))
-          .query('INSERT INTO Settings ([key], value) VALUES (@key, @value)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO Settings (tenantId, [key], value) VALUES (@tid, @key, @value)');
       }
     } else if (type === 'license') {
-      await request.query('DELETE FROM License');
+      await request.query('DELETE FROM License WHERE tenantId = @tid');
       if (data) {
         await pool.request()
           .input('key', sql.NVarChar, data.key)
@@ -333,7 +432,8 @@ app.post('/api/sync', async (req, res) => {
           .input('ownerName', sql.NVarChar, data.ownerName)
           .input('activationDate', sql.NVarChar, data.activationDate)
           .input('expiryDate', sql.NVarChar, data.expiryDate)
-          .query('INSERT INTO License ([key], type, ownerName, activationDate, expiryDate) VALUES (@key, @type, @ownerName, @activationDate, @expiryDate)');
+          .input('tid', sql.NVarChar, tenantId)
+          .query('INSERT INTO License ([key], type, ownerName, activationDate, expiryDate, tenantId) VALUES (@key, @type, @ownerName, @activationDate, @expiryDate, @tid)');
       }
     }
     res.json({ success: true });
@@ -358,14 +458,15 @@ app.put('/api/users/:id', async (req, res) => {
       .input('licenseEndDate', sql.NVarChar, user.licenseEndDate)
       .input('panelTitle', sql.NVarChar, user.panelTitle)
       .input('panelSubtitle', sql.NVarChar, user.panelSubtitle)
-      .input('profilePic', sql.NVarChar, user.profilePic || null)
+      .input('photo', sql.NVarChar, user.photo || null)
       .input('themeColor', sql.NVarChar, user.themeColor || null)
+      .input('tenantId', sql.NVarChar, user.tenantId || null)
       .query(`UPDATE Users SET 
         name = @name, email = @email, password = @password, role = @role,
         licenseDuration = @licenseDuration, licenseStartDate = @licenseStartDate,
         licenseEndDate = @licenseEndDate, panelTitle = @panelTitle,
-        panelSubtitle = @panelSubtitle, profilePic = @profilePic,
-        themeColor = @themeColor
+        panelSubtitle = @panelSubtitle, photo = @photo,
+        themeColor = @themeColor, tenantId = @tenantId
         WHERE id = @id`);
     res.json({ success: true });
   } catch (err) {
@@ -395,12 +496,14 @@ async function setupVite() {
   }
 }
 
+let server: any;
+
 async function startServer() {
   try {
     await connectDB();
     await setupVite();
     
-    app.listen(port, '0.0.0.0', () => {
+    server = app.listen(Number(port), '0.0.0.0', () => {
       console.log(`🚀 Server running at http://0.0.0.0:${port}`);
       console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
     });
@@ -415,31 +518,39 @@ startServer();
 // Graceful shutdown
 process.on('SIGTERM', () => {
   console.log('SIGTERM signal received: closing HTTP server');
-  server.close(() => {
-    console.log('HTTP server closed');
-    if (pool) {
-      pool.close().then(() => {
-        console.log('Database pool closed');
+  if (server) {
+    server.close(() => {
+      console.log('HTTP server closed');
+      if (pool) {
+        pool.close().then(() => {
+          console.log('Database pool closed');
+          process.exit(0);
+        });
+      } else {
         process.exit(0);
-      });
-    } else {
-      process.exit(0);
-    }
-  });
+      }
+    });
+  } else {
+    process.exit(0);
+  }
 });
 
 process.on('SIGINT', () => {
   console.log('SIGINT signal received: closing HTTP server');
-  server.close(() => {
-    console.log('HTTP server closed');
-    if (pool) {
-      pool.close().then(() => {
-        console.log('Database pool closed');
+  if (server) {
+    server.close(() => {
+      console.log('HTTP server closed');
+      if (pool) {
+        pool.close().then(() => {
+          console.log('Database pool closed');
+          process.exit(0);
+        });
+      } else {
         process.exit(0);
-      });
-    } else {
-      process.exit(0);
-    }
-  });
+      }
+    });
+  } else {
+    process.exit(0);
+  }
 });
 
