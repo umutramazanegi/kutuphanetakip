@@ -155,7 +155,7 @@ export default function Dashboard({ books, members, borrows, license, settings, 
             <span className="text-2xl font-bold text-slate-800">{formatCurrency(totalFinesCount)}</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-2">
-            Gecikme başı günlük {(settings?.dailyFineRate ?? 5.0).toFixed(2)} TL uygulanır
+            Gecikme başı günlük {(Number(settings?.dailyFineRate) || 5.0).toFixed(2)} TL uygulanır
           </div>
         </div>
       </div>
@@ -297,7 +297,7 @@ export default function Dashboard({ books, members, borrows, license, settings, 
 
                     <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 border-t border-slate-100">
                       <div>
-                        Gecikme: <span className="text-rose-600 font-semibold">{Math.round(b.fine / (settings?.dailyFineRate || 5.0))} gün</span>
+                        Gecikme: <span className="text-rose-600 font-semibold">{Math.round(b.fine / (Number(settings?.dailyFineRate) || 5.0))} gün</span>
                       </div>
                       <div>
                         Son Tarih: <span className="text-slate-600">{formatDate(b.dueDate)}</span>

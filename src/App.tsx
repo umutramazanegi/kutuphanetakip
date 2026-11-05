@@ -57,7 +57,10 @@ export default function App() {
     if (currentUser) {
       const loadTenantData = async () => {
         try {
-          const data = await fetchAllData(currentUser.tenantId);
+          const tid = currentUser.tenantId || 'T1';
+          const role = (currentUser.role || '').trim();
+          const email = (currentUser.email || '').trim();
+          const data = await fetchAllData(tid, role, email);
           setBooks(data.books || []);
           setMembers(data.members || []);
           setBorrows(data.borrows || []);
@@ -539,7 +542,11 @@ export default function App() {
 
   // Custom login handler to set default tab dynamically based on role
   const handleLogin = (user: User) => {
-    const normalizedUser = { ...user, role: user.role.trim() };
+    const normalizedUser = { 
+      ...user, 
+      role: (user.role || '').trim(),
+      tenantId: user.tenantId || 'T1'
+    };
     setCurrentUser(normalizedUser);
     if (normalizedUser.role === 'Admin') {
       setActiveTab('admin_panel');

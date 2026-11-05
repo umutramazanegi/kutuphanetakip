@@ -183,9 +183,13 @@ export function syncBorrowings(borrows: Borrow[], currentDateStr: string, dailyF
 // API Endpoints
 const API_URL = '/api';
 
-export async function fetchAllData(tenantId?: string) {
+export async function fetchAllData(tenantId?: string, role?: string, email?: string) {
   try {
-    const url = tenantId ? `${API_URL}/data?tenantId=${tenantId}` : `${API_URL}/data`;
+    const params = new URLSearchParams();
+    if (tenantId) params.append('tenantId', tenantId);
+    if (role) params.append('role', role);
+    if (email) params.append('email', email);
+    const url = `${API_URL}/data?${params.toString()}`;
     const response = await fetch(url);
     if (!response.ok) {
       console.warn(`API responded with status: ${response.status}`);
@@ -207,6 +211,11 @@ export async function fetchAllData(tenantId?: string) {
         role: (u.role || '').trim()
       }));
     }
+
+    // Normalize settings dailyFineRate to number
+    if (data.settings && data.settings.dailyFineRate !== undefined) {
+      data.settings.dailyFineRate = parseFloat(data.settings.dailyFineRate) || 5.0;
+    }
     
     return data;
   } catch (err) {
@@ -216,18 +225,28 @@ export async function fetchAllData(tenantId?: string) {
 }
 
 export async function login(email: string, password: string): Promise<User | null> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const cleanPassword = (password || '').trim();
   try {
     const response = await fetch(`${API_URL}/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email: cleanEmail, password: cleanPassword })
     });
-    if (!response.ok) return null;
-    return await response.json();
+    if (response.ok) {
+      const user = await response.json();
+      return user;
+    }
   } catch (err) {
     console.error('Login error:', err);
-    return null;
   }
+
+  // Fallback to initial/stored users if database or network failed
+  const fallback = getStoredData();
+  const found = fallback.users.find(
+    u => u.email.trim().toLowerCase() === cleanEmail && (u.password || '').trim() === cleanPassword
+  );
+  return found || null;
 }
 
 export async function syncToDB(type: string, data: any, tenantId?: string) {

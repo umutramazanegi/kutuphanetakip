@@ -70,13 +70,14 @@ export default function AdminPanel({
   const [licenseDuration, setLicenseDuration] = useState<'1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık' | 'Sınırsız'>('1 Aylık');
   const [userPanelTitle, setUserPanelTitle] = useState('');
   const [userPanelSubtitle, setUserPanelSubtitle] = useState('');
+  const [userTenantId, setUserTenantId] = useState('');
 
   // Custom alert and dialog states
   const [alertMessage, setAlertMessage] = useState<string | null>(null);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const SYSTEM_TODAY = '2026-07-16'; // Dynamic comparison reference
+  const SYSTEM_TODAY = new Date().toISOString().split('T')[0]; // Current date reference
 
   const handleOpenAddModal = () => {
     setEditingUser(null);
@@ -87,6 +88,7 @@ export default function AdminPanel({
     setLicenseDuration('1 Aylık');
     setUserPanelTitle('');
     setUserPanelSubtitle('');
+    setUserTenantId('T_' + Math.random().toString(36).substring(2, 9));
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -100,6 +102,7 @@ export default function AdminPanel({
     setLicenseDuration(user.licenseDuration);
     setUserPanelTitle(user.panelTitle || '');
     setUserPanelSubtitle(user.panelSubtitle || '');
+    setUserTenantId(user.tenantId || ('T_' + user.id));
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -156,7 +159,7 @@ export default function AdminPanel({
         licenseEndDate: role === 'Admin' ? '2036-07-16' : newEndDate,
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined,
-        tenantId: editingUser.tenantId
+        tenantId: userTenantId.trim() || editingUser.tenantId || ('T_' + editingUser.id)
       };
       onEditUser(updated);
     } else {
@@ -164,9 +167,11 @@ export default function AdminPanel({
       const startDate = SYSTEM_TODAY;
       const effectiveDuration = role === 'Admin' ? 'Sınırsız' : licenseDuration;
       const endDate = calculateLicenseEndDate(startDate, effectiveDuration);
+      const newUserId = 'U_' + Math.random().toString(36).substring(2, 9);
+      const assignedTenantId = userTenantId.trim() || ('T_' + Math.random().toString(36).substring(2, 9));
       
       const newUser: User = {
-        id: 'U_' + Math.random().toString(36).substring(2, 9),
+        id: newUserId,
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
@@ -176,7 +181,7 @@ export default function AdminPanel({
         licenseEndDate: endDate,
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined,
-        tenantId: tenantId
+        tenantId: assignedTenantId
       };
       onAddUser(newUser);
     }
@@ -341,6 +346,11 @@ export default function AdminPanel({
                           {user.role.trim() === 'Admin' ? 'Sistem Yöneticisi' : 
                            user.role.trim() === 'Görevli' ? 'Kütüphane Görevlisi' : 'Müşteri'}
                         </span>
+                        <div className="text-[10px] font-mono text-slate-400 mt-1 flex items-center gap-1">
+                          <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-semibold text-[9px]">
+                            Alan: {user.tenantId || 'T1'}
+                          </span>
+                        </div>
                       </td>
 
                       {/* License Duration */}
@@ -686,6 +696,32 @@ export default function AdminPanel({
                 </div>
                 <p className="text-[10px] text-slate-400 leading-normal">
                   * Bu kullanıcının sol üst köşesinde görünecek özel panel başlığı ve alt başlığıdır. Boş bırakılırsa sistem varsayılan değerleri kullanılacaktır.
+                </p>
+              </div>
+
+              {/* Kütüphane / Çalışma Alanı (İzole Multi-Tenant) */}
+              <div className="pt-4 border-t border-slate-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                    Kütüphane / Çalışma Alanı (Tenant ID)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUserTenantId('T_' + Math.random().toString(36).substring(2, 9))}
+                    className="text-[10px] text-primary-600 hover:text-primary-700 font-bold cursor-pointer"
+                  >
+                    Yeni Bağımsız Kod Üret
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Örn: T_kutuphane1"
+                  value={userTenantId}
+                  onChange={(e) => setUserTenantId(e.target.value)}
+                  className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 focus:border-primary-500 focus:outline-none rounded-xl text-xs font-mono text-slate-700 placeholder-slate-400 transition-all"
+                />
+                <p className="text-[10px] text-slate-500 leading-normal">
+                  * <strong>Veri İzolasyonu:</strong> Her kullanıcıya otomatik olarak farklı bir çalışma alanı kodu atanır. Böylece eklenen kitaplar ve üyeler sadece o kullanıcıya özel kalır, diğer kullanıcılar göremez.
                 </p>
               </div>
 

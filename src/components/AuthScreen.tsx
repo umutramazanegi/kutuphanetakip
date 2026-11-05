@@ -32,8 +32,8 @@ export default function AuthScreen({ onLogin }: AuthScreenProps) {
         return;
       }
 
-      // Check if user license is expired (relative to system current date 2026-07-16)
-      const systemToday = '2026-07-16';
+      // Check if user license is expired (relative to today's date)
+      const systemToday = new Date().toISOString().split('T')[0];
       const daysRemaining = getDaysDifference(systemToday, foundUser.licenseEndDate);
 
       if (foundUser.role !== 'Admin' && daysRemaining <= 0) {
@@ -54,6 +54,19 @@ export default function AuthScreen({ onLogin }: AuthScreenProps) {
     setEmail('admin@kutuphane.com');
     setPassword('admin');
     setError(null);
+    setIsLoading(true);
+    try {
+      const foundUser = await login('admin@kutuphane.com', 'admin');
+      if (foundUser) {
+        onLogin(foundUser);
+      } else {
+        setError('Yönetici hesabı doğrulanamadı. Lütfen tekrar deneyin.');
+      }
+    } catch (_) {
+      setError('Giriş yapılırken bir hata oluştu.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
