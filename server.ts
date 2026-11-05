@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const port = process.env.PORT || 3000;
+const port = 3000;
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -220,10 +220,15 @@ async function initializeDatabase() {
 
     // Check and seed initial users individually to avoid duplicate key conflicts
     console.log('🌱 Checking and ensuring default users...');
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    const nextMonth = new Date(now.setMonth(now.getMonth() + 1)).toISOString().split('T')[0];
+    const nextYear = new Date(now.setFullYear(now.getFullYear() + 1)).toISOString().split('T')[0];
+
     const initialUsers = [
-      { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: '2026-01-01', licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli', tenantId: 'T1' },
-      { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '3 Aylık', licenseStartDate: '2026-05-16', licenseEndDate: '2026-08-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli', tenantId: 'T1' },
-      { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: '2026-01-16', licenseEndDate: '2027-01-16', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı', tenantId: 'T1' }
+      { id: 'U1', name: 'Sistem Yöneticisi', email: 'admin@kutuphane.com', password: 'admin', role: 'Admin', licenseDuration: 'Sınırsız', licenseStartDate: today, licenseEndDate: '2036-01-01', panelTitle: 'LIBRA-PRO', panelSubtitle: 'Otomasyon Paneli', tenantId: 'T1' },
+      { id: 'U2', name: 'Canan Görevli', email: 'canan@kutuphane.com', password: 'staff', role: 'Görevli', licenseDuration: '1 Aylık', licenseStartDate: today, licenseEndDate: nextMonth, panelTitle: 'LIBRA-PRO', panelSubtitle: 'Görevli Paneli', tenantId: 'T1' },
+      { id: 'U3', name: 'Umut Müşteri', email: 'umut@kutuphane.com', password: 'customer', role: 'Müşteri', licenseDuration: '12 Aylık', licenseStartDate: today, licenseEndDate: nextYear, panelTitle: 'LIBRA-PRO', panelSubtitle: 'Müşteri Portalı', tenantId: 'T1' }
     ];
 
     for (const user of initialUsers) {
@@ -244,6 +249,7 @@ async function initializeDatabase() {
           BEGIN
             INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle, tenantId)
             VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle, @tenantId)
+            PRINT 'User seeded: ' + @email
           END
         `);
     }
@@ -307,8 +313,8 @@ app.post('/api/login', async (req, res) => {
         email: 'admin@kutuphane.com',
         role: 'Admin',
         licenseDuration: 'Sınırsız',
-        licenseStartDate: '2026-01-01',
-        licenseEndDate: '2036-01-01',
+        licenseStartDate: new Date().toISOString().split('T')[0],
+        licenseEndDate: '2036-07-16',
         panelTitle: 'LIBRA-PRO',
         panelSubtitle: 'Otomasyon Paneli',
         tenantId: 'T1'
@@ -340,21 +346,22 @@ app.post('/api/login', async (req, res) => {
             .input('password', sql.NVarChar, 'admin')
             .input('role', sql.NVarChar, 'Admin')
             .input('licenseDuration', sql.NVarChar, 'Sınırsız')
-            .input('licenseStartDate', sql.NVarChar, '2026-01-01')
-            .input('licenseEndDate', sql.NVarChar, '2036-01-01')
+            .input('licenseStartDate', sql.NVarChar, new Date().toISOString().split('T')[0])
+            .input('licenseEndDate', sql.NVarChar, '2036-07-16')
             .input('panelTitle', sql.NVarChar, 'LIBRA-PRO')
             .input('panelSubtitle', sql.NVarChar, 'Otomasyon Paneli')
             .input('tenantId', sql.NVarChar, 'T1')
             .query('INSERT INTO Users (id, name, email, password, role, licenseDuration, licenseStartDate, licenseEndDate, panelTitle, panelSubtitle, tenantId) VALUES (@id, @name, @email, @password, @role, @licenseDuration, @licenseStartDate, @licenseEndDate, @panelTitle, @panelSubtitle, @tenantId)');
         } catch (_) {}
+        const today = new Date().toISOString().split('T')[0];
         return res.json({
           id: 'U1',
           name: 'Sistem Yöneticisi',
           email: 'admin@kutuphane.com',
           role: 'Admin',
           licenseDuration: 'Sınırsız',
-          licenseStartDate: '2026-01-01',
-          licenseEndDate: '2036-01-01',
+          licenseStartDate: today,
+          licenseEndDate: '2036-07-16',
           panelTitle: 'LIBRA-PRO',
           panelSubtitle: 'Otomasyon Paneli',
           tenantId: 'T1'

@@ -154,7 +154,7 @@ export default function App() {
     syncToDB('settings', updatedSettings, currentUser?.tenantId);
     
     // Also sync existing borrows with new rate
-    const todayStr = '2026-07-16';
+    const todayStr = new Date().toISOString().split('T')[0];
     const updatedBorrows = syncBorrowings(borrows, todayStr, rate);
     setBorrows(updatedBorrows);
     syncToDB('borrows', updatedBorrows, currentUser?.tenantId);

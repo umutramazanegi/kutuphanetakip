@@ -26,8 +26,8 @@ const INITIAL_USERS: User[] = [
     password: 'admin',
     role: 'Admin',
     licenseDuration: 'Sınırsız',
-    licenseStartDate: '2026-01-01',
-    licenseEndDate: '2036-01-01',
+    licenseStartDate: new Date().toISOString().split('T')[0],
+    licenseEndDate: '2036-07-16',
     panelTitle: 'LIBRA-PRO',
     panelSubtitle: 'Otomasyon Paneli',
     tenantId: 'T1'
@@ -38,9 +38,9 @@ const INITIAL_USERS: User[] = [
     email: 'canan@kutuphane.com',
     password: 'staff',
     role: 'Görevli',
-    licenseDuration: '3 Aylık',
-    licenseStartDate: '2026-05-16',
-    licenseEndDate: '2026-08-16',
+    licenseDuration: '1 Aylık',
+    licenseStartDate: new Date().toISOString().split('T')[0],
+    licenseEndDate: new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString().split('T')[0],
     panelTitle: 'LIBRA-PRO',
     panelSubtitle: 'Görevli Paneli',
     tenantId: 'T1'
@@ -52,8 +52,8 @@ const INITIAL_USERS: User[] = [
     password: 'customer',
     role: 'Müşteri',
     licenseDuration: '12 Aylık',
-    licenseStartDate: '2026-01-16',
-    licenseEndDate: '2027-01-16',
+    licenseStartDate: new Date().toISOString().split('T')[0],
+    licenseEndDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
     panelTitle: 'LIBRA-PRO',
     panelSubtitle: 'Müşteri Portalı',
     tenantId: 'T1'
@@ -107,7 +107,7 @@ const INITIAL_BORROWS: Borrow[] = [];
 const INITIAL_LOGS: SystemLog[] = [
   {
     id: 'L1',
-    timestamp: '2026-07-16 09:00:15',
+    timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
     action: 'SİSTEM_BAŞLATMA',
     user: 'Sistem',
     details: 'Kütüphane Otomasyonu başarıyla kuruldu.'
@@ -116,20 +116,26 @@ const INITIAL_LOGS: SystemLog[] = [
 
 // Local Storage Loaders
 export function getStoredData() {
+  const getJson = (key: string, fallback: any) => {
+    if (typeof window === 'undefined') return fallback;
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : fallback;
+  };
+
   return {
-    books: INITIAL_BOOKS,
-    members: INITIAL_MEMBERS,
-    borrows: INITIAL_BORROWS,
-    logs: INITIAL_LOGS,
-    license: {
+    books: getJson('lib_books', INITIAL_BOOKS),
+    members: getJson('lib_members', INITIAL_MEMBERS),
+    borrows: getJson('lib_borrows', INITIAL_BORROWS),
+    logs: getJson('lib_logs', INITIAL_LOGS),
+    license: getJson('lib_license', {
       key: 'POLIMERSOFT-KUTUPHANE-99',
       type: 'TAM',
       ownerName: 'Polimersoft',
-      activationDate: '2026-07-16',
+      activationDate: new Date().toISOString().split('T')[0],
       expiryDate: '2030-07-16'
-    },
-    users: INITIAL_USERS,
-    settings: INITIAL_SETTINGS
+    }),
+    users: getJson('lib_users', INITIAL_USERS),
+    settings: getJson('lib_settings', INITIAL_SETTINGS)
   };
 }
 
@@ -138,6 +144,8 @@ export function calculateLicenseEndDate(startDateStr: string, duration: string):
     return '2036-07-16';
   }
   const date = new Date(startDateStr);
+  if (isNaN(date.getTime())) return startDateStr;
+  
   const daysMap: Record<string, number> = {
     '1 Aylık': 30,
     '3 Aylık': 90,

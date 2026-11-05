@@ -19,7 +19,7 @@ interface CustomerDashboardProps {
 }
 
 export default function CustomerDashboard({ user, borrows, books, onLogout }: CustomerDashboardProps) {
-  const SYSTEM_TODAY = '2026-07-16';
+  const SYSTEM_TODAY = new Date().toISOString().split('T')[0];
 
   // Calculate remaining days
   const daysRemaining = getDaysDifference(SYSTEM_TODAY, user.licenseEndDate);
