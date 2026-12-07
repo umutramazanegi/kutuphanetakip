@@ -10,6 +10,7 @@ import {
 import { Book, Member, Borrow, SystemLog, AppSettings } from '../types';
 import { formatCurrency, formatDate } from '../utils/libraryHelpers';
 import { exportExcelStyled } from '../utils/excelExport';
+import { guardFeature, planHas } from '../utils/planGate';
 
 interface ReportingProps {
   books: Book[];
@@ -71,7 +72,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
 
     if (type === 'books') {
       title = 'Kitap Envanter Raporu';
-      headers = ['Kitap ID', 'Kitap Adı', 'Yazar', 'Kategori', 'ISBN', 'Raf', 'Mevcut Stok', 'Toplam Stok'];
+      headers = ['Kitap ID', 'Kitap AdÄ±', 'Yazar', 'Kategori', 'ISBN', 'Raf', 'Mevcut Stok', 'Toplam Stok'];
       rows = books.map(b => [
         b.id,
         b.title,
@@ -84,8 +85,8 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
       ]);
       filename = 'Kutuphane_Kitap_Envanteri.xls';
     } else {
-      title = 'Ödünç Verme ve İade Hareketleri Raporu';
-      headers = ['İşlem ID', 'Kitap Adı', 'Üye Adı', 'Veriliş Tarihi', 'Son Teslim Tarihi', 'İade Tarihi', 'Durum', 'Ceza (TL)'];
+      title = 'Ã–dÃ¼nÃ§ Verme ve Ä°ade Hareketleri Raporu';
+      headers = ['Ä°ÅŸlem ID', 'Kitap AdÄ±', 'Ãœye AdÄ±', 'VeriliÅŸ Tarihi', 'Son Teslim Tarihi', 'Ä°ade Tarihi', 'Durum', 'Ceza (TL)'];
       rows = borrows.map(b => [
         b.id,
         b.bookTitle,
@@ -93,7 +94,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         b.borrowDate,
         b.dueDate,
         b.returnDate || 'Teslim Edilmedi',
-        b.returnDate ? 'İade Edildi' : b.status === 'Delayed' ? 'Gecikmeli' : 'Aktif',
+        b.returnDate ? 'Ä°ade Edildi' : b.status === 'Delayed' ? 'Gecikmeli' : 'Aktif',
         b.fine.toString()
       ]);
       filename = 'Kutuphane_Odunc_Islemleri.xls';
@@ -119,22 +120,22 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         <div>
           <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
             <BarChart3 size={16} className="text-primary-600" />
-            İndirilebilir Excel / CSV Raporları
+            Ä°ndirilebilir Excel / CSV RaporlarÄ±
           </h2>
-          <p className="text-xs text-slate-500 mt-1">Verilerinizi çevrimdışı işlemek için anında uyumlu Excel/CSV formatında dışa aktarın.</p>
+          <p className="text-xs text-slate-500 mt-1">Verilerinizi Ã§evrimdÄ±ÅŸÄ± iÅŸlemek iÃ§in anÄ±nda uyumlu Excel/CSV formatÄ±nda dÄ±ÅŸa aktarÄ±n.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
           <button
-            onClick={() => exportToCSV('books')}
+            onClick={() => guardFeature('excel_export', 'Excel/CSV dışa aktarma', () => exportToCSV('books'))}
             className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
           >
-            <Download size={14} /> Kitap Envanterini İndir
+            <Download size={14} /> Kitap Envanterini Ä°ndir
           </button>
           <button
-            onClick={() => exportToCSV('transactions')}
+            onClick={() => guardFeature('excel_export', 'Excel/CSV dışa aktarma', () => exportToCSV('transactions'))}
             className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
           >
-            <Download size={14} /> Ödünç Hareketlerini İndir
+            <Download size={14} /> Ã–dÃ¼nÃ§ Hareketlerini Ä°ndir
           </button>
         </div>
       </div>
@@ -145,7 +146,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4 shadow-sm">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-primary-600 font-bold text-xs uppercase tracking-wider">
             <TrendingUp size={16} />
-            <span>En Çok Okunan Kitaplar</span>
+            <span>En Ã‡ok Okunan Kitaplar</span>
           </div>
 
           <div className="space-y-3">
@@ -164,7 +165,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
                 </div>
               ))
             ) : (
-              <p className="text-xs text-slate-400 text-center py-6">Henüz okuma hareketi bulunmuyor</p>
+              <p className="text-xs text-slate-400 text-center py-6">HenÃ¼z okuma hareketi bulunmuyor</p>
             )}
           </div>
         </div>
@@ -173,7 +174,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4 shadow-sm">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-primary-600 font-bold text-xs uppercase tracking-wider">
             <Users size={16} />
-            <span>En Aktif Üyeler</span>
+            <span>En Aktif Ãœyeler</span>
           </div>
 
           <div className="space-y-3">
@@ -192,7 +193,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
                 </div>
               ))
             ) : (
-              <p className="text-xs text-slate-400 text-center py-6">Henüz aktif üye hareketi bulunmuyor</p>
+              <p className="text-xs text-slate-400 text-center py-6">HenÃ¼z aktif Ã¼ye hareketi bulunmuyor</p>
             )}
           </div>
         </div>
@@ -201,7 +202,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
         <div className="bg-white border border-slate-200 p-5 rounded-2xl space-y-4 shadow-sm">
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-rose-600 font-bold text-xs uppercase tracking-wider">
             <AlertCircle size={16} />
-            <span>Aktif Borç & Cezalı Üyeler</span>
+            <span>Aktif BorÃ§ & CezalÄ± Ãœyeler</span>
           </div>
 
           <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
@@ -214,7 +215,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
                   </div>
                   <div className="flex items-center justify-between text-[10px] text-slate-500">
                     <span>Kitap: {item.bookTitle}</span>
-                    <span>Gecikme: {Math.round(item.fine / settings.dailyFineRate)} gün</span>
+                    <span>Gecikme: {Math.round(item.fine / settings.dailyFineRate)} gÃ¼n</span>
                   </div>
                 </div>
               ))
@@ -234,7 +235,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
           <div className="flex flex-col sm:flex-row gap-3 justify-between sm:items-center pb-2 border-b border-slate-100">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <FileText size={16} className="text-slate-400" />
-              Otomasyon Sistem İşlem Günlüğü (Audit Logs)
+              Otomasyon Sistem Ä°ÅŸlem GÃ¼nlÃ¼ÄŸÃ¼ (Audit Logs)
             </h3>
             
             {/* Filters */}
@@ -253,7 +254,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
               >
                 {logActions.map(action => (
                   <option key={action} value={action}>
-                    {action === 'All' ? 'Tüm İşlemler' : action}
+                    {action === 'All' ? 'TÃ¼m Ä°ÅŸlemler' : action}
                   </option>
                 ))}
               </select>
@@ -278,7 +279,7 @@ export default function Reporting({ books, members, borrows, logs, showLogs = fa
             ))}
 
             {filteredLogs.length === 0 && (
-              <p className="text-xs text-slate-400 text-center py-8">Arama kriterlerinize uyan işlem kaydı bulunamadı.</p>
+              <p className="text-xs text-slate-400 text-center py-8">Arama kriterlerinize uyan iÅŸlem kaydÄ± bulunamadÄ±.</p>
             )}
           </div>
         </div>

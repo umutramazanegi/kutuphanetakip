@@ -8,6 +8,7 @@ import {
   Plus, Edit2, Trash2, Search, Filter, BookOpen, Layers, MapPin, Barcode as BarcodeIcon, Calendar, Check, X, ShieldAlert, Download 
 } from 'lucide-react';
 import { Book } from '../types';
+import { guardFeature, planHas } from '../utils/planGate';
 import { exportExcelStyled } from '../utils/excelExport';
 import * as htmlToImage from 'html-to-image';
 import { jsPDF } from 'jspdf';
@@ -123,6 +124,49 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
   const [publishYear, setPublishYear] = useState<number | ''>(2026);
   const [totalStock, setTotalStock] = useState<number | ''>(3);
   const [shelf, setShelf] = useState('');
+  const [isbnLoading, setIsbnLoading] = useState(false);
+
+  // ISBN ile hızlı kitap ekleme (Open Library). Paket özelliği: isbn_lookup
+  const handleIsbnLookup = async () => {
+    guardFeature('isbn_lookup', 'ISBN ile hızlı kitap ekleme', async () => {
+      const clean = String(isbn || '').replace(/[^0-9Xx]/g, '');
+      if (clean.length < 10) {
+        setFormError('Geçerli bir ISBN girin (en az 10 hane).');
+        return;
+      }
+      setIsbnLoading(true);
+      setFormError(null);
+      try {
+        const res = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(clean)}.json`);
+        if (!res.ok) throw new Error('notfound');
+        const data = await res.json();
+        if (data.title) setTitle(String(data.title));
+        if (Array.isArray(data.authors) && data.authors[0]?.key) {
+          const ar = await fetch(`https://openlibrary.org${data.authors[0].key}.json`).catch(() => null);
+          if (ar && ar.ok) {
+            const aj = await ar.json();
+            if (aj.name) setAuthor(String(aj.name));
+          }
+        }
+        if (Array.isArray(data.publishers) && data.publishers[0]) setPublisher(String(data.publishers[0]));
+        if (data.publish_date) {
+          const y = String(data.publish_date).match(/\d{4}/);
+          if (y) setPublishYear(Number(y[0]));
+        }
+        if (Array.isArray(data.subjects) && data.subjects[0]) {
+          const standard = ['Roman', 'Tarih', 'Bilim', 'Edebiyat', 'Yazılım', 'Felsefe', 'Sanat'];
+          const subj = String(data.subjects[0]);
+          const match = standard.find((s) => subj.toLowerCase().includes(s.toLowerCase()));
+          if (match) { setCategory(match); setIsOtherCategory(false); }
+          else { setCategory('Diğer'); setIsOtherCategory(true); setCustomCategory(subj.slice(0, 40)); }
+        }
+      } catch {
+        setFormError('Bu ISBN ile kayıt bulunamadı. Bilgileri elle girebilirsiniz.');
+      } finally {
+        setIsbnLoading(false);
+      }
+    });
+  };
 
   // Print options
   const [printCols, setPrintCols] = useState<number>(3); // 2, 3, or 4 columns
@@ -243,15 +287,12 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
     setIsGeneratingPdf(true);
     try {
       const element = printRef.current;
-      element.style.display = 'block';
-      
+
       const imgData = await htmlToImage.toPng(element, {
         pixelRatio: 2,
         backgroundColor: '#ffffff'
       });
-      
-      element.style.display = 'none';
-      
+
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
@@ -320,11 +361,11 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
 
         <div className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
           <button
-            onClick={handleExportExcel}
+            onClick={() => guardFeature('excel_export', 'Excel/CSV dışa aktarma', handleExportExcel)}
             className="w-full sm:w-auto px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-xs"
           >
             <Download size={15} />
-            Excel İndir
+            Excel İndir{!planHas('excel_export') && ' 🔒'}
           </button>
           <button
             onClick={handleOpenAddModal}
@@ -375,16 +416,18 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
           )}
           <button
             onClick={() => {
-              if (selectedBookIds.length === 0) {
-                setAlertMessage('Lütfen önce barkodunu yazdırmak istediğiniz kitapları seçin.');
-              } else {
-                setIsPrintWizardOpen(true);
-              }
+              guardFeature('pdf_labels', 'PDF barkod & raf etiketi basımı', () => {
+                if (selectedBookIds.length === 0) {
+                  setAlertMessage('Lütfen önce barkodunu yazdırmak istediğiniz kitapları seçin.');
+                } else {
+                  setIsPrintWizardOpen(true);
+                }
+              });
             }}
             className="px-4 py-1.5 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm text-[11px]"
           >
             <BarcodeIcon size={14} />
-            A4 Barkod Şablonu Üret ({selectedBookIds.length})
+            A4 Barkod Şablonu Üret ({selectedBookIds.length}){!planHas('pdf_labels') && ' 🔒'}
           </button>
         </div>
       </div>
@@ -595,14 +638,25 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
 
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">ISBN / Barkod Numarası *</label>
-                  <input
-                    type="text"
-                    required
-                    value={isbn}
-                    onChange={(e) => setIsbn(e.target.value)}
-                    placeholder="Örn: 9789751601247"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800 font-mono"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={isbn}
+                      onChange={(e) => setIsbn(e.target.value)}
+                      placeholder="Örn: 9789751601247"
+                      className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800 font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleIsbnLookup}
+                      disabled={isbnLoading}
+                      className="whitespace-nowrap px-3 py-2 rounded-xl text-[11px] font-bold bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100 disabled:opacity-60"
+                      title="ISBN ile kitap bilgilerini otomatik getir"
+                    >
+                      {isbnLoading ? 'Aranıyor…' : `ISBN ile getir${!planHas('isbn_lookup') ? ' 🔒' : ''}`}
+                    </button>
+                  </div>
                 </div>
 
                 <div>
@@ -884,22 +938,31 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               <div className="text-center text-xs text-slate-400 flex items-center gap-1.5 select-none no-print">
                 <span>Sayfa Önizleme (A4 Ölçekli)</span>
                 <span>•</span>
-                <span>PDF oluştururken "Arka plan grafikleri" seçeneğinin tarayıcıda açık olduğundan emin olun.</span>
+                <span>PDF, tarayıcı yazdırma ayarından bağımsız olarak oluşturulur.</span>
               </div>
-              
+
+              {/* Ölçekli önizleme çerçevesi */}
+              <div
+                className="a4-scaler-frame shrink-0 overflow-hidden"
+                style={{ width: 'calc(210mm * 0.62)', height: 'calc(297mm * 0.62)' }}
+              >
+              <div
+                className="a4-scaler"
+                style={{ width: '210mm', height: '297mm', transform: 'scale(0.62)', transformOrigin: 'top left' }}
+              >
               {/* Actual Printable Page Component */}
               <div 
                 id="a4-print-sheet" 
                 ref={printRef}
                 style={{ 
-                  display: 'none',
                   width: '210mm',
                   minHeight: '297mm', 
                   padding: '10mm',
                   boxSizing: 'border-box',
                   backgroundColor: '#ffffff',
                   color: '#000000',
-                  position: 'relative'
+                  position: 'relative',
+                  boxShadow: '0 10px 30px rgba(15, 23, 42, 0.15)'
                 }}
               >
                 <div 
@@ -987,6 +1050,8 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                   })()}
                 </div>
               </div>
+              </div>
+              </div>
             </div>
           </div>
           
@@ -1005,6 +1070,16 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
               #a4-print-sheet, #a4-print-sheet * {
                 visibility: visible !important;
               }
+              .a4-scaler-frame {
+                width: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+              }
+              .a4-scaler {
+                width: auto !important;
+                height: auto !important;
+                transform: none !important;
+              }
               #a4-print-sheet {
                 position: fixed !important;
                 left: 0 !important;
@@ -1018,6 +1093,7 @@ export default function BookManager({ books, borrowedBookIds, onAddBook, onEditB
                 color: black !important;
                 border: none !important;
                 box-shadow: none !important;
+                transform: none !important;
                 z-index: 9999999 !important;
               }
               .no-print {

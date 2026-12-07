@@ -11,6 +11,7 @@ import {
 import { Member, Borrow } from '../types';
 import { formatDate } from '../utils/libraryHelpers';
 import { exportExcelStyled } from '../utils/excelExport';
+import { guardFeature, planHas } from '../utils/planGate';
 
 interface MemberManagerProps {
   members: Member[];
@@ -26,7 +27,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const handleExportExcel = () => {
-    const headers = ['Üye ID', 'Adı', 'Soyadı', 'TC Kimlik No', 'Telefon', 'E-Posta', 'Kayıt Tarihi', 'Durum'];
+    const headers = ['Ãœye ID', 'AdÄ±', 'SoyadÄ±', 'TC Kimlik No', 'Telefon', 'E-Posta', 'KayÄ±t Tarihi', 'Durum'];
     const rows = filteredMembers.map(m => [
       m.id,
       m.name,
@@ -35,9 +36,9 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
       m.phone,
       m.email,
       m.registrationDate,
-      m.status === 'Active' ? 'Aktif' : 'Askıda'
+      m.status === 'Active' ? 'Aktif' : 'AskÄ±da'
     ]);
-    exportExcelStyled('Kütüphane Üye Listesi', headers, rows, 'Kutuphane_Uye_Listesi.xls');
+    exportExcelStyled('KÃ¼tÃ¼phane Ãœye Listesi', headers, rows, 'Kutuphane_Uye_Listesi.xls');
   };
   
   // Modal states
@@ -88,12 +89,12 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
     e.preventDefault();
 
     if (!name || !surname || !tcNo || !phone || !email) {
-      setFormError('Lütfen tüm zorunlu alanları doldurun.');
+      setFormError('LÃ¼tfen tÃ¼m zorunlu alanlarÄ± doldurun.');
       return;
     }
 
     if (tcNo.length !== 11 || isNaN(Number(tcNo))) {
-      setFormError('TC Kimlik Numarası tam olarak 11 haneli bir sayı olmalıdır.');
+      setFormError('TC Kimlik NumarasÄ± tam olarak 11 haneli bir sayÄ± olmalÄ±dÄ±r.');
       return;
     }
 
@@ -114,7 +115,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
       // Check duplicate TC No
       const exists = members.some(m => m.tcNo === tcNo);
       if (exists) {
-        setFormError('Bu TC Kimlik Numarası ile kayıtlı başka bir üye zaten mevcut.');
+        setFormError('Bu TC Kimlik NumarasÄ± ile kayÄ±tlÄ± baÅŸka bir Ã¼ye zaten mevcut.');
         return;
       }
 
@@ -155,7 +156,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
             <Search size={18} className="absolute left-3.5 top-2.5 text-slate-400" />
             <input
               type="text"
-              placeholder="İsim, Soyisim, TC veya E-posta ile Üye Ara..."
+              placeholder="Ä°sim, Soyisim, TC veya E-posta ile Ãœye Ara..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm outline-none focus:ring-2 focus:ring-primary-500 text-slate-800"
@@ -186,18 +187,18 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
 
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
           <button
-            onClick={handleExportExcel}
+            onClick={() => guardFeature('excel_export', 'Excel/CSV dışa aktarma', handleExportExcel)}
             className="w-full sm:w-auto px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-primary-600 border border-slate-200 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-xs"
           >
             <Download size={15} />
-            Excel İndir
+            Excel İndir{!planHas('excel_export') && ' 🔒'}
           </button>
           <button
             onClick={handleOpenAddModal}
             className="w-full sm:w-auto px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer shadow-sm"
           >
             <Plus size={16} />
-            Yeni Üye Kaydet
+            Yeni Ãœye Kaydet
           </button>
         </div>
       </div>
@@ -243,14 +244,14 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                     <button
                       onClick={() => handleOpenEditModal(member)}
                       className="p-1.5 bg-slate-50 border border-slate-200 hover:border-primary-500 hover:text-primary-600 rounded-lg text-slate-500 transition-all cursor-pointer"
-                      title="Üye Bilgilerini Düzenle"
+                      title="Ãœye Bilgilerini DÃ¼zenle"
                     >
                       <Edit2 size={13} />
                     </button>
                     <button
                       onClick={() => {
                         if (activeLoanCount > 0) {
-                          setAlertMessage('Bu üyenin üzerinde henüz teslim edilmemiş kitaplar bulunmaktadır. Üyelik kaydı silinemez!');
+                          setAlertMessage('Bu Ã¼yenin Ã¼zerinde henÃ¼z teslim edilmemiÅŸ kitaplar bulunmaktadÄ±r. Ãœyelik kaydÄ± silinemez!');
                         } else {
                           setMemberToDelete(member);
                         }
@@ -260,7 +261,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                           ? 'text-slate-300 cursor-not-allowed hover:bg-slate-50' 
                           : 'hover:border-rose-500 hover:text-rose-600'
                       }`}
-                      title={activeLoanCount > 0 ? 'Ödünç kitapları varken silinemez' : 'Üyeyi Sil'}
+                      title={activeLoanCount > 0 ? 'Ã–dÃ¼nÃ§ kitaplarÄ± varken silinemez' : 'Ãœyeyi Sil'}
                     >
                       <Trash2 size={13} />
                     </button>
@@ -270,7 +271,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 {/* Status and Borrow stats */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Üyelik Durumu</div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Ãœyelik Durumu</div>
                     <div className="mt-1 flex items-center justify-center gap-1">
                       {member.status === 'Active' ? (
                         <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full text-[10px] font-bold">
@@ -278,14 +279,14 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[10px] font-bold">
-                          <UserX size={10} /> Askıda
+                          <UserX size={10} /> AskÄ±da
                         </span>
                       )}
                     </div>
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-xl text-center border border-slate-100">
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Ödünç Kitaplar</div>
+                    <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Ã–dÃ¼nÃ§ Kitaplar</div>
                     <div className="mt-1 flex items-center justify-center gap-1.5">
                       <span className={`text-xs font-bold ${activeLoanCount > 0 ? (hasOverdue ? 'text-rose-600' : 'text-primary-600') : 'text-slate-500'}`}>
                         {activeLoanCount} Adet
@@ -309,7 +310,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   </div>
                   <div className="flex items-center gap-2 text-[10px] text-slate-400">
                     <FileText size={12} />
-                    <span>Kayıt Tarihi: {formatDate(member.registrationDate)}</span>
+                    <span>KayÄ±t Tarihi: {formatDate(member.registrationDate)}</span>
                   </div>
                 </div>
               </div>
@@ -322,12 +323,12 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
-                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Üye Bilgileri</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Ãœye Bilgileri</th>
                   <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">TC No</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">İletişim</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider">Ä°letiÅŸim</th>
                   <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Durum</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Ödünç</th>
-                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">İşlemler</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center">Ã–dÃ¼nÃ§</th>
+                  <th className="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right">Ä°ÅŸlemler</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -355,7 +356,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                           )}
                           <div>
                             <div className="text-sm font-bold text-slate-800">{member.name} {member.surname}</div>
-                            <div className="text-[10px] text-slate-400">Kayıt: {formatDate(member.registrationDate)}</div>
+                            <div className="text-[10px] text-slate-400">KayÄ±t: {formatDate(member.registrationDate)}</div>
                           </div>
                         </div>
                       </td>
@@ -371,7 +372,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-100 rounded-full text-[9px] font-bold">
-                            Askıda
+                            AskÄ±da
                           </span>
                         )}
                       </td>
@@ -394,7 +395,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                           <button
                             onClick={() => {
                               if (activeLoanCount > 0) {
-                                setAlertMessage('Bu üyenin üzerinde henüz teslim edilmemiş kitaplar bulunmaktadır. Üyelik kaydı silinemez!');
+                                setAlertMessage('Bu Ã¼yenin Ã¼zerinde henÃ¼z teslim edilmemiÅŸ kitaplar bulunmaktadÄ±r. Ãœyelik kaydÄ± silinemez!');
                               } else {
                                 setMemberToDelete(member);
                               }
@@ -421,8 +422,8 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
       {filteredMembers.length === 0 && (
         <div className="py-16 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-200 rounded-2xl">
           <Users size={48} className="text-slate-300 mb-3" />
-          <p className="text-sm font-semibold text-slate-600">Üye Bulunamadı</p>
-          <p className="text-xs text-slate-400 mt-1">Arama terimlerinize uyan bir üye kaydı bulunmamaktadır.</p>
+          <p className="text-sm font-semibold text-slate-600">Ãœye BulunamadÄ±</p>
+          <p className="text-xs text-slate-400 mt-1">Arama terimlerinize uyan bir Ã¼ye kaydÄ± bulunmamaktadÄ±r.</p>
         </div>
       )}
 
@@ -436,7 +437,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
             <div className="flex items-center justify-between p-5 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                 <Users size={16} className="text-primary-600" />
-                {editingMember ? 'Üye Profilini Güncelle' : 'Yeni Üye Kaydı'}
+                {editingMember ? 'Ãœye Profilini GÃ¼ncelle' : 'Yeni Ãœye KaydÄ±'}
               </h3>
               <button 
                 onClick={() => setIsModalOpen(false)}
@@ -458,7 +459,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 <div className="p-3 bg-sky-50 border border-sky-100 rounded-xl flex gap-2 text-[11px] text-sky-800 animate-fade-in leading-relaxed">
                   <Info size={16} className="shrink-0 text-sky-500 mt-0.5" />
                   <span>
-                    <strong>Bilgilendirme:</strong> Yeni kaydolan üyelere sistem tarafından otomatik kitap atanmaz. Kitap ödünç verme ve iade tanımlama işlemlerini daha sonra üstteki <strong>Ödünç & İade</strong> menüsünden kendiniz manuel olarak gerçekleştirebilirsiniz.
+                    <strong>Bilgilendirme:</strong> Yeni kaydolan Ã¼yelere sistem tarafÄ±ndan otomatik kitap atanmaz. Kitap Ã¶dÃ¼nÃ§ verme ve iade tanÄ±mlama iÅŸlemlerini daha sonra Ã¼stteki <strong>Ã–dÃ¼nÃ§ & Ä°ade</strong> menÃ¼sÃ¼nden kendiniz manuel olarak gerÃ§ekleÅŸtirebilirsiniz.
                   </span>
                 </div>
               )}
@@ -467,7 +468,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl flex gap-2 text-xs text-amber-700">
                   <ShieldAlert size={16} className="shrink-0 text-amber-500" />
                   <span>
-                    Üye durumu "Askıda" yapıldığında, üyenin yeni kitap alması sistem tarafından otomatik olarak engellenir.
+                    Ãœye durumu "AskÄ±da" yapÄ±ldÄ±ÄŸÄ±nda, Ã¼yenin yeni kitap almasÄ± sistem tarafÄ±ndan otomatik olarak engellenir.
                   </span>
                 </div>
               )}
@@ -476,17 +477,17 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
               <div className="flex flex-col items-center justify-center bg-slate-50 border border-slate-200/60 p-4 rounded-xl space-y-2">
                 <div className="relative group w-20 h-20 rounded-full bg-slate-200 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
                   {photo ? (
-                    <img src={photo} alt="Üye Profil Fotoğrafı" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    <img src={photo} alt="Ãœye Profil FotoÄŸrafÄ±" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-slate-400">
                       <Camera size={24} />
-                      <span className="text-[9px] font-bold mt-1 uppercase">FOTOĞRAF</span>
+                      <span className="text-[9px] font-bold mt-1 uppercase">FOTOÄRAF</span>
                     </div>
                   )}
                   {/* Overlay upload */}
                   <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity cursor-pointer text-white">
                     <Camera size={16} />
-                    <span className="text-[8px] font-semibold mt-1">Yükle/Değiştir</span>
+                    <span className="text-[8px] font-semibold mt-1">YÃ¼kle/DeÄŸiÅŸtir</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -510,33 +511,33 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                     onClick={() => setPhoto('')}
                     className="text-[10px] text-rose-500 font-bold hover:underline"
                   >
-                    Fotoğrafı Kaldır
+                    FotoÄŸrafÄ± KaldÄ±r
                   </button>
                 )}
-                <p className="text-[9px] text-slate-400 text-center">Fotoğraf yüklemek veya değiştirmek için daireye tıklayın.</p>
+                <p className="text-[9px] text-slate-400 text-center">FotoÄŸraf yÃ¼klemek veya deÄŸiÅŸtirmek iÃ§in daireye tÄ±klayÄ±n.</p>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Adı *</label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">AdÄ± *</label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Örn: Elif"
+                    placeholder="Ã–rn: Elif"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Soyadı *</label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">SoyadÄ± *</label>
                   <input
                     type="text"
                     required
                     value={surname}
                     onChange={(e) => setSurname(e.target.value)}
-                    placeholder="Örn: Yılmaz"
+                    placeholder="Ã–rn: YÄ±lmaz"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                   />
                 </div>
@@ -562,7 +563,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Örn: 0532 123 4567"
+                  placeholder="Ã–rn: 0532 123 4567"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                 />
               </div>
@@ -574,20 +575,20 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Örn: elif@example.com"
+                  placeholder="Ã–rn: elif@example.com"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-800"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Üyelik Durumu</label>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Ãœyelik Durumu</label>
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as 'Active' | 'Suspended')}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-700 cursor-pointer"
                 >
                   <option value="Active">Aktif / Kullanabilir</option>
-                  <option value="Suspended">Askıda / Kitap Alamaz</option>
+                  <option value="Suspended">AskÄ±da / Kitap Alamaz</option>
                 </select>
               </div>
 
@@ -597,14 +598,14 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
                 >
-                  İptal
+                  Ä°ptal
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold rounded-xl transition-all shadow-md active:scale-[0.98] flex items-center gap-1 cursor-pointer"
                 >
                   <Check size={14} />
-                  {editingMember ? 'Güncelle' : 'Kayıt Yap'}
+                  {editingMember ? 'GÃ¼ncelle' : 'KayÄ±t Yap'}
                 </button>
               </div>
             </form>
@@ -622,7 +623,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 <ShieldAlert size={20} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-800">Uyarı</h3>
+                <h3 className="text-sm font-bold text-slate-800">UyarÄ±</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">{alertMessage}</p>
               </div>
             </div>
@@ -631,7 +632,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 onClick={() => setAlertMessage(null)}
                 className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer shadow-sm"
               >
-                Anladım
+                AnladÄ±m
               </button>
             </div>
           </div>
@@ -648,9 +649,9 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 <Trash2 size={20} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-800">Üye Kaydını Sil</h3>
+                <h3 className="text-sm font-bold text-slate-800">Ãœye KaydÄ±nÄ± Sil</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  <strong>{memberToDelete.name} {memberToDelete.surname}</strong> isimli üyenin kaydını kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+                  <strong>{memberToDelete.name} {memberToDelete.surname}</strong> isimli Ã¼yenin kaydÄ±nÄ± kalÄ±cÄ± olarak silmek istediÄŸinize emin misiniz? Bu iÅŸlem geri alÄ±namaz.
                 </p>
               </div>
             </div>
@@ -659,7 +660,7 @@ export default function MemberManager({ members, borrows, onAddMember, onEditMem
                 onClick={() => setMemberToDelete(null)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
               >
-                İptal
+                Ä°ptal
               </button>
               <button
                 onClick={() => {

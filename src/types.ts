@@ -78,13 +78,44 @@ export interface User {
   name: string;
   email: string;
   password?: string;
-  role: 'Admin' | 'Görevli' | 'Müşteri';
-  licenseDuration: '1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık' | 'Sınırsız';
+  role: 'Admin' | 'Görevli' | 'Müşteri' | 'super_admin';
+  licenseDuration: string;
   licenseStartDate: string;
   licenseEndDate: string;
   panelTitle?: string;
   panelSubtitle?: string;
   photo?: string;
   tenantId: string;
+  institution_id?: number;
+  active?: number;
+}
+
+export type PackageKey = 'trial' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual';
+
+export interface Institution {
+  id: number;
+  name: string;
+  code: string;
+  email: string;
+  phone?: string | null;
+  active: number;
+  created_at?: string;
+}
+
+export interface LicenseStatus {
+  license: {
+    id: number;
+    institution_id: number;
+    package: PackageKey | string;
+    start_date: string;
+    end_date: string;
+    max_books: number | null;
+    max_members: number | null;
+  } | null;
+  daysLeft: number;
+  expired: boolean;
+  level: 'ok' | 'warning' | 'expired' | 'none';
+  counts?: { books: number; members: number };
+  packageName?: string | null;
 }
 

@@ -6,14 +6,18 @@
 import React, { useState } from 'react';
 import { 
   LayoutDashboard, BookOpen, Users, ArrowRightLeft, Barcode as BarcodeIcon, BarChart3, 
-  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info, Camera, MapPin, UserCheck 
+  RefreshCw, LogOut, Menu, X, Shield, Settings, Terminal, Info, Camera, MapPin, UserCheck, ShieldCheck, CalendarClock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Book, Member, Borrow, LicenseInfo, SystemLog, User, AppSettings } from './types';
 import { 
   fetchAllData, syncToDB, updateUserInDB, 
-  createLog, getDaysDifference, syncBorrowings, saveToStorage, getStoredData 
+  createLog, getDaysDifference, syncBorrowings, saveToStorage, getStoredData,
+  getMe, getLicenseStatus, getPublicSite, logout as apiLogout
 } from './utils/libraryHelpers';
+import LicenseBanner from './components/LicenseBanner';
+import LicenseLock from './components/LicenseLock';
+import SecurityPanel from './components/SecurityPanel';
 
 // Subcomponents imports
 import Dashboard from './components/Dashboard';
@@ -28,6 +32,10 @@ import AdminPanel from './components/AdminPanel';
 import SettingsPanel from './components/SettingsPanel';
 import CustomerDashboard from './components/CustomerDashboard';
 import ShelfLabelPrinter from './components/ShelfLabelPrinter';
+import ProfilePanel from './components/ProfilePanel';
+import LicenseRenewal from './components/LicenseRenewal';
+import UpgradeModal from './components/UpgradeModal';
+import { setPlanContext, planHas, guardFeature } from './utils/planGate';
 
 export default function App() {
   // Database States
@@ -39,6 +47,46 @@ export default function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ dailyFineRate: 5.0 });
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [licenseStatus, setLicenseStatus] = useState<any | null>(null);
+  const [institution, setInstitution] = useState<any | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [superAdminPath, setSuperAdminPath] = useState<string>('');
+
+  // Oturum belirteci varsa otomatik giriş yap
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const me = await getMe();
+        if (me?.user) {
+          setCurrentUser({ ...me.user, role: (me.user.role || '').trim() as any });
+          setLicenseStatus(me.license || null);
+          setInstitution(me.institution || null);
+          if (me.superAdminPath) setSuperAdminPath(me.superAdminPath);
+        }
+      } finally {
+        setBooting(false);
+      }
+    })();
+  }, []);
+
+  const refreshLicense = async () => {
+    const st = await getLicenseStatus();
+    if (st) setLicenseStatus(st);
+  };
+
+  // Lisans bağlamını (özellikler + paket adı + WhatsApp) küresel kapıya aktar
+  React.useEffect(() => {
+    setPlanContext({
+      features: (licenseStatus?.features as string[]) || [],
+      planName: licenseStatus?.planName || '',
+    });
+  }, [licenseStatus]);
+
+  React.useEffect(() => {
+    getPublicSite().then((site) => {
+      if (site?.whatsapp?.number) setPlanContext({ whatsapp: site.whatsapp.number });
+    });
+  }, []);
 
   // Layout States
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -164,6 +212,18 @@ export default function App() {
 
   // User Handlers
   const handleAddUser = (newUser: User) => {
+    const role = String(newUser.role || '').trim();
+    if (role === 'Admin' || role === 'Görevli') {
+      const maxStaff = licenseStatus?.maxStaff;
+      const staffCount = users.filter((u) => {
+        const r = String(u.role || '').trim();
+        return (r === 'Admin' || r === 'Görevli') && (u.active ?? 1) === 1;
+      }).length;
+      if (maxStaff != null && staffCount >= maxStaff) {
+        window.alert(`${licenseStatus?.planName || 'Mevcut'} paketinde en fazla ${maxStaff} personel (yönetici/görevli) yetkilendirebilirsiniz. Üst pakete geçmek için bizimle iletişime geçin.`);
+        return;
+      }
+    }
     const updated = [newUser, ...users];
     setUsers(updated);
     syncToDB('users', updated, currentUser?.tenantId);
@@ -206,6 +266,11 @@ export default function App() {
 
   // Book Handlers
   const handleAddBook = (newBook: Book) => {
+    const maxB = licenseStatus?.maxBooks;
+    if (maxB != null && books.length >= maxB) {
+      window.alert(`${licenseStatus?.planName || 'Mevcut'} paketinde en fazla ${maxB} kitap ekleyebilirsiniz. Üst pakete geçmek için bizimle iletişime geçin.`);
+      return;
+    }
     const updated = [newBook, ...books];
     setBooks(updated);
     syncToDB('books', updated, currentUser?.tenantId);
@@ -231,6 +296,11 @@ export default function App() {
 
   // Member Handlers
   const handleAddMember = (newMember: Member) => {
+    const maxM = licenseStatus?.maxMembers;
+    if (maxM != null && members.length >= maxM) {
+      window.alert(`${licenseStatus?.planName || 'Mevcut'} paketinde en fazla ${maxM} üye kaydı oluşturabilirsiniz. Üst pakete geçmek için bizimle iletişime geçin.`);
+      return;
+    }
     const updated = [newMember, ...members];
     setMembers(updated);
     syncToDB('members', updated, currentUser?.tenantId);
@@ -540,14 +610,30 @@ export default function App() {
   // Active loan check lists for deletions checks
   const activeBorrowedBookIds = borrows.filter(b => b.returnDate === null).map(b => b.bookId);
 
+  // Logout helper
+  const handleLogout = () => {
+    apiLogout();
+    addLog('KULLANICI_ÇIKIŞ', `"${currentUser?.name}" sistem oturumunu kapattı.`);
+    setCurrentUser(null);
+    setLicenseStatus(null);
+    setInstitution(null);
+    setActiveTab('dashboard');
+  };
+
   // Custom login handler to set default tab dynamically based on role
   const handleLogin = (user: User) => {
     const normalizedUser = { 
       ...user, 
-      role: (user.role || '').trim(),
+      role: (user.role || '').trim() as any,
       tenantId: user.tenantId || 'T1'
     };
     setCurrentUser(normalizedUser);
+    (async () => {
+      const me = await getMe();
+      if (me?.license) setLicenseStatus(me.license);
+      if (me?.institution) setInstitution(me.institution);
+      if (me?.superAdminPath) setSuperAdminPath(me.superAdminPath);
+    })();
     if (normalizedUser.role === 'Admin') {
       setActiveTab('admin_panel');
     } else {
@@ -555,9 +641,33 @@ export default function App() {
     }
   };
 
+  // Boot: oturum kontrolü sürüyor
+  if (booting) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <div className="animate-pulse text-sm tracking-wide">Yükleniyor…</div>
+      </div>
+    );
+  }
+
   // If no user is logged in, show the login screen
   if (!currentUser) {
     return <AuthScreen onLogin={handleLogin} />;
+  }
+
+  // Lisans / askıya alma kontrolü
+  const instSuspended = institution && institution.active === 0;
+  const licenseExpired = licenseStatus?.expired === true;
+  if ((licenseExpired || instSuspended) && currentUser.role !== 'super_admin') {
+    return (
+      <LicenseLock
+        institutionName={institution?.name || currentUser.panelTitle || 'Kurum'}
+        institutionEmail={institution?.email || currentUser.email}
+        institutionCode={institution?.code || ''}
+        suspended={!!instSuspended}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   // Active navigation items mapping
@@ -572,7 +682,8 @@ export default function App() {
     ];
 
     // Management items for Admin and Officers
-    const isAdmin = role === 'Admin';
+    const isSuper = role === 'super_admin';
+    const isAdmin = role === 'Admin' || isSuper;
     const isStaff = role === 'Görevli';
     const isCustomer = role === 'Müşteri';
 
@@ -595,12 +706,24 @@ export default function App() {
     // Settings and Backup are visible to all (BackupRestore component handles internal restrictions)
     items.push(
       { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
-      { id: 'backup', label: 'Yedekleme & Geri Yükleme', icon: RefreshCw }
+      { id: 'security', label: 'Güvenlik (2FA)', icon: ShieldCheck }
     );
 
-    // Admin Panel only for Admins
-    if (isAdmin) {
+    // Lisans & Yenileme talebi (süper admin hariç tüm kurum kullanıcıları)
+    if (!isSuper) {
+      items.push({ id: 'license', label: 'Lisans & Yenileme', icon: CalendarClock });
+    }
+
+    items.push({ id: 'backup', label: 'Yedekleme & Geri Yükleme', icon: RefreshCw });
+
+    // Kullanıcı Yönetimi yalnızca KURUM yöneticisi için; süper admin için tek panel yeterli
+    if (isAdmin && !isSuper) {
       items.push({ id: 'admin_panel', label: 'Kullanıcı Yönetimi', icon: Shield });
+    }
+
+    // Süper Admin paneli (yalnızca SaaS işletmecisi)
+    if (isSuper) {
+      items.push({ id: 'super_admin_link', label: 'Süper Admin Paneli', icon: Shield });
     }
 
     return items;
@@ -614,6 +737,10 @@ export default function App() {
 
   return (
     <div id="app-main-layout" className="min-h-screen bg-[#F1F5F9] text-slate-800 flex flex-col font-sans selection:bg-primary-500 selection:text-white">
+
+      {licenseStatus?.level === 'warning' && (
+        <LicenseBanner daysLeft={licenseStatus.daysLeft} institutionCode={institution?.code} />
+      )}
 
       {/* Top Header Navigation (Mobile Only) */}
       <header className="md:hidden flex items-center justify-between px-5 py-4 bg-[#1E293B] border-b border-slate-700 sticky top-0 z-40">
@@ -678,6 +805,18 @@ export default function App() {
                   <button
                     key={item.id}
                     onClick={() => {
+                      if (item.id === 'super_admin_link') {
+                        window.location.href = superAdminPath ? '/' + superAdminPath : '/giris';
+                        return;
+                      }
+                      if (item.id === 'shelves' && !planHas('pdf_labels')) {
+                        guardFeature('pdf_labels', 'PDF barkod & raf etiketi basımı', () => {});
+                        return;
+                      }
+                      if (item.id === 'reporting' && !planHas('reports')) {
+                        guardFeature('reports', 'Detaylı istatistik ve raporlar', () => {});
+                        return;
+                      }
                       setActiveTab(item.id);
                       setMobileMenuOpen(false);
                     }}
@@ -747,16 +886,27 @@ export default function App() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-slate-200 truncate">{currentUser?.name}</p>
-                <p className="text-[10px] text-slate-400 truncate font-medium">{currentUser?.role?.trim() === 'Admin' ? 'Yönetici' : currentUser?.role}</p>
+                <p className="text-[10px] text-slate-400 truncate font-medium">{currentUser?.role?.trim() === 'super_admin' ? 'Süper Yönetici' : currentUser?.role?.trim() === 'Admin' ? 'Yönetici' : currentUser?.role}</p>
               </div>
             </div>
 
             <button
               onClick={() => {
-                addLog('KULLANICI_ÇIKIŞ', `"${currentUser?.name}" sistem oturumunu kapattı.`);
-                setCurrentUser(null);
-                setActiveTab('dashboard'); // reset to default tab
+                setActiveTab('profile');
+                setMobileMenuOpen(false);
               }}
+              className={`w-full py-2 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${
+                activeTab === 'profile'
+                  ? 'bg-primary-600/20 text-primary-300 border-primary-500/30'
+                  : 'bg-white/5 text-slate-300 border-slate-700/50 hover:bg-white/10'
+              }`}
+            >
+              <UserCheck size={13} />
+              Hesabım
+            </button>
+
+            <button
+              onClick={handleLogout}
               className="w-full py-2 bg-primary-600/10 hover:bg-primary-600/20 text-primary-400 border border-primary-500/15 rounded-xl text-[11px] font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer mb-1"
             >
               <LogOut size={13} />
@@ -793,6 +943,15 @@ export default function App() {
                     settings={settings}
                     onNavigate={setActiveTab}
                     onQuickReturn={handleReturn}
+                  />
+                )}
+                {activeTab === 'profile' && (
+                  <ProfilePanel
+                    user={currentUser}
+                    onUpdated={(u) => {
+                      setCurrentUser((prev) => (prev ? { ...prev, ...u, role: (u.role || prev.role) as any } : u));
+                      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, ...u } : x)));
+                    }}
                   />
                 )}
                 {activeTab === 'books' && (
@@ -846,7 +1005,7 @@ export default function App() {
                     members={members}
                     borrows={borrows}
                     logs={logs}
-                    showLogs={currentUser?.role?.trim() === 'Admin'}
+                    showLogs={currentUser?.role?.trim() === 'super_admin'}
                     settings={settings}
                   />
                 )}
@@ -876,7 +1035,15 @@ export default function App() {
                     onChangeTheme={handleChangeTheme}
                     settings={settings}
                     onChangeFineRate={handleChangeFineRate}
-                    isAdmin={currentUser?.role?.trim() === 'Admin'}
+                    isAdmin={currentUser?.role?.trim() === 'Admin' || currentUser?.role?.trim() === 'super_admin'}
+                  />
+                )}
+                {activeTab === 'security' && <SecurityPanel />}
+                {activeTab === 'license' && (
+                  <LicenseRenewal
+                    institutionCode={institution?.code}
+                    licenseStatus={licenseStatus}
+                    onSubmitted={refreshLicense}
                   />
                 )}
                 {activeTab === 'customer_portal' && currentUser?.role?.trim() === 'Müşteri' && (
@@ -890,7 +1057,7 @@ export default function App() {
                     }}
                   />
                 )}
-                {activeTab === 'admin_panel' && currentUser?.role?.trim() === 'Admin' && (
+                {activeTab === 'admin_panel' && (currentUser?.role?.trim() === 'Admin' || currentUser?.role?.trim() === 'super_admin') && (
                   <AdminPanel
                     users={users}
                     onAddUser={handleAddUser}
@@ -919,6 +1086,7 @@ export default function App() {
           Polimersoft Gelişmiş Kütüphane Otomasyonu tüm hakları saklıdır
         </div>
       </footer>
+      <UpgradeModal />
     </div>
   );
 }

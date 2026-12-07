@@ -6,11 +6,12 @@
 import React, { useState } from 'react';
 import { 
   Plus, Search, ArrowRight, CheckCircle2, AlertTriangle, Clock, Calendar, Check, X, BookOpen, Users, DollarSign,
-  Trash2, Edit2, FileSpreadsheet, Square, CheckSquare, List, LayoutGrid
+  Trash2, Edit2, FileSpreadsheet, Square, CheckSquare, List, LayoutGrid, MessageCircle
 } from 'lucide-react';
 import { Book, Member, Borrow } from '../types';
 import { formatCurrency, formatDate, getDaysDifference } from '../utils/libraryHelpers';
 import { exportExcelStyled } from '../utils/excelExport';
+import { guardFeature, planHas } from '../utils/planGate';
 
 interface BorrowManagerProps {
   borrows: Borrow[];
@@ -80,21 +81,21 @@ export default function BorrowManager({
     e.preventDefault();
 
     if (!selectedBookId || !selectedMemberId || !dueDate) {
-      setFormError('Lütfen tüm alanları doldurun.');
+      setFormError('LÃ¼tfen tÃ¼m alanlarÄ± doldurun.');
       return;
     }
 
     // Safety check member status again
     const member = members.find(m => m.id === selectedMemberId);
     if (!member || member.status === 'Suspended') {
-      setFormError('Seçilen üyenin hesabı askıdadır! Askıdaki üyelere kitap ödünç verilemez.');
+      setFormError('SeÃ§ilen Ã¼yenin hesabÄ± askÄ±dadÄ±r! AskÄ±daki Ã¼yelere kitap Ã¶dÃ¼nÃ§ verilemez.');
       return;
     }
 
     // Safety check stock
     const book = books.find(b => b.id === selectedBookId);
     if (!book || book.availableStock <= 0) {
-      setFormError('Seçilen kitabın mevcut stoğu kalmamıştır!');
+      setFormError('SeÃ§ilen kitabÄ±n mevcut stoÄŸu kalmamÄ±ÅŸtÄ±r!');
       return;
     }
 
@@ -204,18 +205,33 @@ export default function BorrowManager({
     setEditingBorrow(null);
   };
 
+  // WhatsApp gecikme hatırlatma (paket özelliği: whatsapp_reminder)
+  const remindWhatsapp = (b: Borrow) => {
+    guardFeature('whatsapp_reminder', 'Tek tıkla WhatsApp gecikme hatırlatma', () => {
+      const member = members.find((m) => m.id === b.memberId);
+      const phone = (member?.phone || '').replace(/\D/g, '');
+      if (phone.length < 10) {
+        window.alert('Bu üyenin kayıtlı telefon numarası yok. Üye kaydından telefon ekleyin.');
+        return;
+      }
+      const days = getDaysDifference(b.dueDate, new Date().toISOString().split('T')[0]);
+      const text = `Merhaba ${b.memberName}, "${b.bookTitle}" kitabının iade tarihi ${formatDate(b.dueDate)} idi ve ${Math.max(days, 0)} gün gecikmede görünüyor. En kısa sürede iade etmeniz rica olunur. — Polimersoft Kütüphane`;
+      const num = phone.startsWith('90') ? phone : '90' + phone.replace(/^0/, '');
+      window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    });
+  };
+
   // Excel Styled export
-  const handleExportExcel = () => {
-    const headers = [
-      'İşlem Kodu',
-      'Kitap Adı',
-      'Üye Adı',
-      'Veriliş Tarihi',
-      'Son İade Tarihi',
-      'İade Tarihi',
+  const handleExportExcel = () => {    const headers = [
+      'Ä°ÅŸlem Kodu',
+      'Kitap AdÄ±',
+      'Ãœye AdÄ±',
+      'VeriliÅŸ Tarihi',
+      'Son Ä°ade Tarihi',
+      'Ä°ade Tarihi',
       'Durum',
-      'Gecikme Süresi (Gün)',
-      'Ceza Tutarı (TL)'
+      'Gecikme SÃ¼resi (GÃ¼n)',
+      'Ceza TutarÄ± (TL)'
     ];
 
     const rows = filteredBorrows.map(b => {
@@ -230,17 +246,17 @@ export default function BorrowManager({
         formatDate(b.borrowDate),
         formatDate(b.dueDate),
         b.returnDate ? formatDate(b.returnDate) : 'Teslim Edilmedi',
-        b.returnDate !== null ? 'İade Edildi' : b.status === 'Delayed' ? 'Gecikmede' : 'Ödünçte',
-        daysOverdue > 0 ? `${daysOverdue} Gün` : 'Gecikme Yok',
+        b.returnDate !== null ? 'Ä°ade Edildi' : b.status === 'Delayed' ? 'Gecikmede' : 'Ã–dÃ¼nÃ§te',
+        daysOverdue > 0 ? `${daysOverdue} GÃ¼n` : 'Gecikme Yok',
         b.fine > 0 ? `${b.fine} TL` : 'Ceza Yok'
       ];
     });
 
     exportExcelStyled(
-      'Kitap Ödünç ve İade Kayıtları Raporu',
+      'Kitap Ã–dÃ¼nÃ§ ve Ä°ade KayÄ±tlarÄ± Raporu',
       headers,
       rows,
-      `Odunc_Kayıtları_${new Date().toISOString().split('T')[0]}`
+      `Odunc_KayÄ±tlarÄ±_${new Date().toISOString().split('T')[0]}`
     );
   };
 
@@ -260,7 +276,7 @@ export default function BorrowManager({
                 : 'text-slate-500 hover:text-slate-800 font-semibold'
             }`}
           >
-            Ödünç Kayıtları
+            Ã–dÃ¼nÃ§ KayÄ±tlarÄ±
           </button>
           <button
             onClick={() => {
@@ -273,7 +289,7 @@ export default function BorrowManager({
                 : 'text-slate-500 hover:text-slate-800 font-semibold'
             }`}
           >
-            Yeni Kitap Ödünç Ver
+            Yeni Kitap Ã–dÃ¼nÃ§ Ver
           </button>
         </div>
 
@@ -287,7 +303,7 @@ export default function BorrowManager({
                 className={`p-1.5 rounded-md cursor-pointer transition-all ${
                   viewType === 'table' ? 'bg-white shadow-xs text-primary-600' : 'text-slate-500 hover:text-slate-700'
                 }`}
-                title="Tablo Görünümü"
+                title="Tablo GÃ¶rÃ¼nÃ¼mÃ¼"
               >
                 <List size={15} />
               </button>
@@ -297,7 +313,7 @@ export default function BorrowManager({
                 className={`p-1.5 rounded-md cursor-pointer transition-all ${
                   viewType === 'grid' ? 'bg-white shadow-xs text-primary-600' : 'text-slate-500 hover:text-slate-700'
                 }`}
-                title="Kart Görünümü"
+                title="Kart GÃ¶rÃ¼nÃ¼mÃ¼"
               >
                 <LayoutGrid size={15} />
               </button>
@@ -305,11 +321,11 @@ export default function BorrowManager({
 
             {/* Custom Styled Excel Export */}
             <button
-              onClick={handleExportExcel}
+              onClick={() => guardFeature('excel_export', 'Excel/CSV dışa aktarma', handleExportExcel)}
               className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg transition-all cursor-pointer shadow-xs flex items-center gap-1.5 active:scale-95"
             >
               <FileSpreadsheet size={14} />
-              Excel Indir
+              Excel Indir{!planHas('excel_export') && ' 🔒'}
             </button>
           </div>
         )}
@@ -323,7 +339,7 @@ export default function BorrowManager({
               <Search size={18} className="absolute left-3.5 top-2.5 text-slate-400" />
               <input
                 type="text"
-                placeholder="Kitap veya Üye Adı ile Kayıt Ara..."
+                placeholder="Kitap veya Ãœye AdÄ± ile KayÄ±t Ara..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm outline-none focus:ring-2 focus:ring-primary-500 text-slate-800"
@@ -342,7 +358,7 @@ export default function BorrowManager({
                       : 'bg-slate-100 text-slate-600 hover:text-slate-800 hover:bg-slate-200'
                   }`}
                 >
-                  {filter === 'All' ? 'Tümü' : filter === 'Active' ? 'Ödünçte' : filter === 'Delayed' ? 'Gecikenler' : 'Teslim Edilenler'}
+                  {filter === 'All' ? 'TÃ¼mÃ¼' : filter === 'Active' ? 'Ã–dÃ¼nÃ§te' : filter === 'Delayed' ? 'Gecikenler' : 'Teslim Edilenler'}
                 </button>
               ))}
             </div>
@@ -356,7 +372,7 @@ export default function BorrowManager({
                   <CheckSquare size={16} />
                 </div>
                 <p className="text-xs text-primary-800 font-semibold">
-                  {selectedIds.length} adet ödünç kaydı seçildi.
+                  {selectedIds.length} adet Ã¶dÃ¼nÃ§ kaydÄ± seÃ§ildi.
                 </p>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -365,13 +381,13 @@ export default function BorrowManager({
                   className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-xl transition-all cursor-pointer shadow-xs flex items-center gap-1 active:scale-95"
                 >
                   <Trash2 size={13} />
-                  Seçilenleri Sil
+                  SeÃ§ilenleri Sil
                 </button>
                 <button
                   onClick={() => setSelectedIds([])}
                   className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold rounded-xl transition-all cursor-pointer"
                 >
-                  Seçimi Temizle
+                  SeÃ§imi Temizle
                 </button>
               </div>
             </div>
@@ -392,11 +408,11 @@ export default function BorrowManager({
                       />
                     </th>
                     <th className="px-4 py-3.5">Kitap Bilgisi</th>
-                    <th className="px-4 py-3.5">Üye Bilgisi</th>
-                    <th className="px-4 py-3.5">Veriliş Tarihi</th>
-                    <th className="px-4 py-3.5">Son İade Tarihi</th>
+                    <th className="px-4 py-3.5">Ãœye Bilgisi</th>
+                    <th className="px-4 py-3.5">VeriliÅŸ Tarihi</th>
+                    <th className="px-4 py-3.5">Son Ä°ade Tarihi</th>
                     <th className="px-4 py-3.5">Durum / Gecikme</th>
-                    <th className="px-4 py-3.5 text-right pr-6">İşlemler</th>
+                    <th className="px-4 py-3.5 text-right pr-6">Ä°ÅŸlemler</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
@@ -419,7 +435,7 @@ export default function BorrowManager({
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="font-bold text-slate-800 line-clamp-1">{b.bookTitle}</div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">İşlem No: {b.id}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">Ä°ÅŸlem No: {b.id}</div>
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="font-semibold text-slate-800">{b.memberName}</div>
@@ -439,7 +455,7 @@ export default function BorrowManager({
                                 ? 'bg-rose-100 text-rose-700 border border-rose-200'
                                 : 'bg-primary-50 text-primary-700 border border-primary-100'
                             }`}>
-                              {b.returnDate !== null ? 'İade Edildi' : b.status === 'Delayed' ? 'Gecikti' : 'Ödünçte'}
+                              {b.returnDate !== null ? 'Ä°ade Edildi' : b.status === 'Delayed' ? 'Gecikti' : 'Ã–dÃ¼nÃ§te'}
                             </span>
                             {b.returnDate === null && b.status === 'Delayed' && (
                               <div className="text-[10px] font-bold text-rose-600">
@@ -450,11 +466,20 @@ export default function BorrowManager({
                         </td>
                         <td className="px-4 py-3.5 text-right pr-6">
                           <div className="flex items-center justify-end gap-1.5">
+                            {b.returnDate === null && b.status === 'Delayed' && (
+                              <button
+                                onClick={() => remindWhatsapp(b)}
+                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all cursor-pointer"
+                                title={planHas('whatsapp_reminder') ? 'WhatsApp ile hatırlat' : 'WhatsApp hatırlatma (kilitli)'}
+                              >
+                                <MessageCircle size={15} />
+                              </button>
+                            )}
                             {b.returnDate === null && (
                               <button
                                 onClick={() => onReturn(b.id)}
                                 className="p-1.5 text-primary-600 hover:bg-primary-50 rounded-lg transition-all cursor-pointer"
-                                title="İade Al"
+                                title="Ä°ade Al"
                               >
                                 <CheckCircle2 size={15} />
                               </button>
@@ -462,14 +487,14 @@ export default function BorrowManager({
                             <button
                               onClick={() => startEdit(b)}
                               className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-all cursor-pointer"
-                              title="Kaydı Düzenle"
+                              title="KaydÄ± DÃ¼zenle"
                             >
                               <Edit2 size={15} />
                             </button>
                             <button
                               onClick={() => handleSingleDelete(b.id)}
                               className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
-                              title="Kayıt Sil"
+                              title="KayÄ±t Sil"
                             >
                               <Trash2 size={15} />
                             </button>
@@ -484,8 +509,8 @@ export default function BorrowManager({
               {filteredBorrows.length === 0 && (
                 <div className="py-16 flex flex-col items-center justify-center text-slate-400">
                   <Clock size={48} className="text-slate-300 mb-3" />
-                  <p className="text-sm font-semibold text-slate-600">Ödünç Kaydı Bulunmuyor</p>
-                  <p className="text-xs text-slate-400 mt-1">Belirttiğiniz filtreye uygun ödünç/teslim kaydı bulunamadı.</p>
+                  <p className="text-sm font-semibold text-slate-600">Ã–dÃ¼nÃ§ KaydÄ± Bulunmuyor</p>
+                  <p className="text-xs text-slate-400 mt-1">BelirttiÄŸiniz filtreye uygun Ã¶dÃ¼nÃ§/teslim kaydÄ± bulunamadÄ±.</p>
                 </div>
               )}
             </div>
@@ -526,7 +551,7 @@ export default function BorrowManager({
                               ? 'bg-rose-100 text-rose-700 border border-rose-200'
                               : 'bg-primary-50 text-primary-700 border border-primary-100'
                           }`}>
-                            {b.returnDate !== null ? 'İade Edildi' : b.status === 'Delayed' ? 'Teslim Gecikti' : 'Ödünçte'}
+                            {b.returnDate !== null ? 'Ä°ade Edildi' : b.status === 'Delayed' ? 'Teslim Gecikti' : 'Ã–dÃ¼nÃ§te'}
                           </span>
                           {b.fine > 0 && b.returnDate === null && (
                             <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 rounded text-[10px] font-bold">
@@ -535,7 +560,7 @@ export default function BorrowManager({
                           )}
                         </div>
                         <h3 className="text-sm font-bold text-slate-800 line-clamp-1">{b.bookTitle}</h3>
-                        <p className="text-xs text-slate-500">Ödünç Alan: <span className="text-primary-600 font-bold">{b.memberName}</span></p>
+                        <p className="text-xs text-slate-500">Ã–dÃ¼nÃ§ Alan: <span className="text-primary-600 font-bold">{b.memberName}</span></p>
                       </div>
 
                       <div className="flex items-center gap-1.5">
@@ -543,7 +568,7 @@ export default function BorrowManager({
                           <button
                             onClick={() => onReturn(b.id)}
                             className="p-1.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-all cursor-pointer shadow-sm"
-                            title="İade Al"
+                            title="Ä°ade Al"
                           >
                             <CheckCircle2 size={13} />
                           </button>
@@ -551,14 +576,14 @@ export default function BorrowManager({
                         <button
                           onClick={() => startEdit(b)}
                           className="p-1.5 bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-100 rounded-lg transition-all cursor-pointer"
-                          title="Kaydı Düzenle"
+                          title="KaydÄ± DÃ¼zenle"
                         >
                           <Edit2 size={13} />
                         </button>
                         <button
                           onClick={() => handleSingleDelete(b.id)}
                           className="p-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-100 rounded-lg transition-all cursor-pointer"
-                          title="Kayıt Sil"
+                          title="KayÄ±t Sil"
                         >
                           <Trash2 size={13} />
                         </button>
@@ -568,15 +593,15 @@ export default function BorrowManager({
                     {/* Timeline */}
                     <div className="grid grid-cols-3 gap-2 py-2.5 bg-slate-50 rounded-xl border border-slate-100 text-[10px] text-slate-500 text-center">
                       <div>
-                        <div className="text-slate-400">Veriliş Tarihi</div>
+                        <div className="text-slate-400">VeriliÅŸ Tarihi</div>
                         <div className="font-semibold text-slate-700 mt-0.5">{formatDate(b.borrowDate)}</div>
                       </div>
                       <div>
-                        <div className="text-slate-400">Son İade Tarihi</div>
+                        <div className="text-slate-400">Son Ä°ade Tarihi</div>
                         <div className="font-semibold text-slate-700 mt-0.5">{formatDate(b.dueDate)}</div>
                       </div>
                       <div>
-                        <div className="text-slate-400">İade Edilen Tarih</div>
+                        <div className="text-slate-400">Ä°ade Edilen Tarih</div>
                         <div className="font-semibold text-slate-700 mt-0.5">
                           {b.returnDate ? formatDate(b.returnDate) : '-'}
                         </div>
@@ -588,7 +613,7 @@ export default function BorrowManager({
                       <div className="flex items-center justify-between p-2.5 bg-rose-50 border border-rose-100 rounded-xl text-xs text-rose-700">
                         <span className="flex items-center gap-1.5 font-medium">
                           <AlertTriangle size={14} className="text-rose-500" />
-                          Gecikme Cezası
+                          Gecikme CezasÄ±
                         </span>
                         <span className="font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded">
                           {formatCurrency(b.fine)}
@@ -602,8 +627,8 @@ export default function BorrowManager({
               {filteredBorrows.length === 0 && (
                 <div className="col-span-full py-16 flex flex-col items-center justify-center text-slate-400">
                   <Clock size={48} className="text-slate-300 mb-3" />
-                  <p className="text-sm font-semibold text-slate-600">Ödünç Kaydı Bulunmuyor</p>
-                  <p className="text-xs text-slate-400 mt-1">Belirttiğiniz filtreye uygun ödünç/teslim kaydı bulunamadı.</p>
+                  <p className="text-sm font-semibold text-slate-600">Ã–dÃ¼nÃ§ KaydÄ± Bulunmuyor</p>
+                  <p className="text-xs text-slate-400 mt-1">BelirttiÄŸiniz filtreye uygun Ã¶dÃ¼nÃ§/teslim kaydÄ± bulunamadÄ±.</p>
                 </div>
               )}
             </div>
@@ -614,7 +639,7 @@ export default function BorrowManager({
         <div className="bg-white border border-slate-200 p-6 rounded-2xl max-w-2xl mx-auto space-y-6 shadow-sm">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <BookOpen size={20} className="text-primary-600" />
-            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Ödünç Verme</h2>
+            <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Ã–dÃ¼nÃ§ Verme</h2>
           </div>
 
           <form onSubmit={handleBorrowSubmit} className="space-y-4">
@@ -628,7 +653,7 @@ export default function BorrowManager({
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
                 <BookOpen size={14} className="text-primary-600" />
-                Ödünç Verilecek Kitap Seçimi *
+                Ã–dÃ¼nÃ§ Verilecek Kitap SeÃ§imi *
               </label>
               <select
                 required
@@ -636,7 +661,7 @@ export default function BorrowManager({
                 onChange={(e) => setSelectedBookId(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 text-xs text-slate-700 cursor-pointer appearance-none"
               >
-                <option value="">-- Kitap Seçin (Sadece Mevcut Stokta Olanlar) --</option>
+                <option value="">-- Kitap SeÃ§in (Sadece Mevcut Stokta Olanlar) --</option>
                 {availableBooks.map(b => (
                   <option key={b.id} value={b.id}>
                     {b.title} - Yazar: {b.author} (Mevcut Stok: {b.availableStock} adet, Raf: {b.shelf})
@@ -644,7 +669,7 @@ export default function BorrowManager({
                 ))}
               </select>
               {availableBooks.length === 0 && (
-                <p className="text-[11px] text-rose-500 mt-1">Kütüphanede ödünç verilebilecek (mümkün stoklu) kitap kalmamıştır!</p>
+                <p className="text-[11px] text-rose-500 mt-1">KÃ¼tÃ¼phanede Ã¶dÃ¼nÃ§ verilebilecek (mÃ¼mkÃ¼n stoklu) kitap kalmamÄ±ÅŸtÄ±r!</p>
               )}
             </div>
 
@@ -652,7 +677,7 @@ export default function BorrowManager({
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
                 <Users size={14} className="text-primary-600" />
-                Ödünç Alacak Üye Seçimi *
+                Ã–dÃ¼nÃ§ Alacak Ãœye SeÃ§imi *
               </label>
               <select
                 required
@@ -660,7 +685,7 @@ export default function BorrowManager({
                 onChange={(e) => setSelectedMemberId(e.target.value)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 text-xs text-slate-700 cursor-pointer appearance-none"
               >
-                <option value="">-- Üye Seçin (Sadece Aktif Durumdakiler) --</option>
+                <option value="">-- Ãœye SeÃ§in (Sadece Aktif Durumdakiler) --</option>
                 {activeMembers.map(m => (
                   <option key={m.id} value={m.id}>
                     {m.name} {m.surname} - TC: {m.tcNo} (Durum: Aktif)
@@ -668,7 +693,7 @@ export default function BorrowManager({
                 ))}
               </select>
               {activeMembers.length === 0 && (
-                <p className="text-[11px] text-rose-500 mt-1">Sistemde kayıtlı veya aktif durumda üye bulunmuyor.</p>
+                <p className="text-[11px] text-rose-500 mt-1">Sistemde kayÄ±tlÄ± veya aktif durumda Ã¼ye bulunmuyor.</p>
               )}
             </div>
 
@@ -676,7 +701,7 @@ export default function BorrowManager({
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
                 <Calendar size={14} className="text-primary-600" />
-                Son Teslim İade Tarihi *
+                Son Teslim Ä°ade Tarihi *
               </label>
               <input
                 type="date"
@@ -687,11 +712,11 @@ export default function BorrowManager({
               />
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {[
-                  { label: '7 Gün', days: 7 },
-                  { label: '14 Gün', days: 14 },
-                  { label: '21 Gün', days: 21 },
-                  { label: '30 Gün (1 Ay)', days: 30 },
-                  { label: '45 Gün', days: 45 },
+                  { label: '7 GÃ¼n', days: 7 },
+                  { label: '14 GÃ¼n', days: 14 },
+                  { label: '21 GÃ¼n', days: 21 },
+                  { label: '30 GÃ¼n (1 Ay)', days: 30 },
+                  { label: '45 GÃ¼n', days: 45 },
                 ].map(preset => (
                   <button
                     key={preset.days}
@@ -711,7 +736,7 @@ export default function BorrowManager({
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-400 mt-1.5">Standart 14 gün atanmıştır. İade tarihini hızlı butonlarla belirleyebilir veya takvimden tamamen kendiniz özel bir tarih seçebilirsiniz.</p>
+              <p className="text-[10px] text-slate-400 mt-1.5">Standart 14 gÃ¼n atanmÄ±ÅŸtÄ±r. Ä°ade tarihini hÄ±zlÄ± butonlarla belirleyebilir veya takvimden tamamen kendiniz Ã¶zel bir tarih seÃ§ebilirsiniz.</p>
             </div>
 
             <div className="pt-4 flex gap-3 justify-end border-t border-slate-100 mt-6">
@@ -720,7 +745,7 @@ export default function BorrowManager({
                 onClick={() => setActiveTab('list')}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-all cursor-pointer"
               >
-                İptal Et
+                Ä°ptal Et
               </button>
               <button
                 type="submit"
@@ -732,7 +757,7 @@ export default function BorrowManager({
                 }`}
               >
                 <Check size={14} />
-                Ödünç İşlemini Tamamla
+                Ã–dÃ¼nÃ§ Ä°ÅŸlemini Tamamla
               </button>
             </div>
           </form>
@@ -746,7 +771,7 @@ export default function BorrowManager({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
                 <Edit2 size={16} className="text-primary-600" />
-                Ödünç İşlemini Düzenle
+                Ã–dÃ¼nÃ§ Ä°ÅŸlemini DÃ¼zenle
               </h3>
               <button
                 onClick={() => setEditingBorrow(null)}
@@ -772,7 +797,7 @@ export default function BorrowManager({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Üye *</label>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Ãœye *</label>
                 <select
                   required
                   value={editMemberId}
@@ -787,7 +812,7 @@ export default function BorrowManager({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Veriliş Tarihi *</label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">VeriliÅŸ Tarihi *</label>
                   <input
                     type="date"
                     required
@@ -797,7 +822,7 @@ export default function BorrowManager({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Son İade Tarihi *</label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Son Ä°ade Tarihi *</label>
                   <input
                     type="date"
                     required
@@ -810,7 +835,7 @@ export default function BorrowManager({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">İade Edildiği Tarih</label>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Ä°ade EdildiÄŸi Tarih</label>
                   <input
                     type="date"
                     value={editReturnDate}
@@ -837,15 +862,15 @@ export default function BorrowManager({
                     }}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:border-primary-500 focus:outline-none text-xs text-slate-700 cursor-pointer"
                   >
-                    <option value="Active">Ödünçte (Aktif)</option>
+                    <option value="Active">Ã–dÃ¼nÃ§te (Aktif)</option>
                     <option value="Delayed">Teslim Gecikti</option>
-                    <option value="Returned">İade Edildi</option>
+                    <option value="Returned">Ä°ade Edildi</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Cezalı Borç Tutarı (TL)</label>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">CezalÄ± BorÃ§ TutarÄ± (TL)</label>
                 <input
                   type="number"
                   min="0"
@@ -868,7 +893,7 @@ export default function BorrowManager({
                   className="px-5 py-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold rounded-xl transition-all shadow-md cursor-pointer flex items-center gap-1"
                 >
                   <Check size={14} />
-                  Değişiklikleri Kaydet
+                  DeÄŸiÅŸiklikleri Kaydet
                 </button>
               </div>
             </form>
@@ -883,16 +908,16 @@ export default function BorrowManager({
             <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center mb-4">
               <AlertTriangle className="text-rose-600" size={24} />
             </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-2">Kaydı Sil</h3>
+            <h3 className="text-lg font-bold text-slate-800 mb-2">KaydÄ± Sil</h3>
             <p className="text-sm text-slate-500 mb-6">
-              Bu ödünç kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+              Bu Ã¶dÃ¼nÃ§ kaydÄ±nÄ± silmek istediÄŸinize emin misiniz? Bu iÅŸlem geri alÄ±namaz.
             </p>
             <div className="flex w-full gap-3">
               <button
                 onClick={() => setDeleteConfirmId(null)}
                 className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
               >
-                Vazgeç
+                VazgeÃ§
               </button>
               <button
                 onClick={confirmSingleDelete}
@@ -912,16 +937,16 @@ export default function BorrowManager({
             <div className="w-12 h-12 rounded-full bg-rose-100 flex items-center justify-center mb-4">
               <AlertTriangle className="text-rose-600" size={24} />
             </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-2">Kayıtları Sil</h3>
+            <h3 className="text-lg font-bold text-slate-800 mb-2">KayÄ±tlarÄ± Sil</h3>
             <p className="text-sm text-slate-500 mb-6">
-              Seçilen {selectedIds.length} ödünç kaydını silmek istediğinize emin misiniz? Bu işlem geri alınamaz.
+              SeÃ§ilen {selectedIds.length} Ã¶dÃ¼nÃ§ kaydÄ±nÄ± silmek istediÄŸinize emin misiniz? Bu iÅŸlem geri alÄ±namaz.
             </p>
             <div className="flex w-full gap-3">
               <button
                 onClick={() => setShowBulkDeleteConfirm(false)}
                 className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-colors cursor-pointer"
               >
-                Vazgeç
+                VazgeÃ§
               </button>
               <button
                 onClick={confirmBulkDelete}

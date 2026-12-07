@@ -5,11 +5,10 @@
 
 import React, { useState } from 'react';
 import { 
-  UserPlus, Edit3, Trash2, ShieldAlert, Key, Clock, Calendar, 
-  Search, ShieldCheck, UserCheck, Sparkles, Filter, RefreshCw, Plus, Settings, AlertCircle
+  UserPlus, Edit3, Trash2, ShieldAlert, Key, 
+  Search, ShieldCheck, UserCheck, Filter, Settings
 } from 'lucide-react';
 import { User, AppSettings } from '../types';
-import { getDaysDifference, calculateLicenseEndDate, formatDate } from '../utils/libraryHelpers';
 
 interface AdminPanelProps {
   users: User[];
@@ -67,7 +66,6 @@ export default function AdminPanel({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'Admin' | 'Görevli' | 'Müşteri'>('Görevli');
-  const [licenseDuration, setLicenseDuration] = useState<'1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık' | 'Sınırsız'>('1 Aylık');
   const [userPanelTitle, setUserPanelTitle] = useState('');
   const [userPanelSubtitle, setUserPanelSubtitle] = useState('');
   const [userTenantId, setUserTenantId] = useState('');
@@ -77,15 +75,12 @@ export default function AdminPanel({
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const SYSTEM_TODAY = new Date().toISOString().split('T')[0]; // Current date reference
-
   const handleOpenAddModal = () => {
     setEditingUser(null);
     setName('');
     setEmail('');
     setPassword('');
     setRole('Görevli');
-    setLicenseDuration('1 Aylık');
     setUserPanelTitle('');
     setUserPanelSubtitle('');
     setUserTenantId('T_' + Math.random().toString(36).substring(2, 9));
@@ -98,8 +93,9 @@ export default function AdminPanel({
     setName(user.name);
     setEmail(user.email);
     setPassword(user.password || '');
-    setRole(user.role);
-    setLicenseDuration(user.licenseDuration);
+    const roleSafe: 'Admin' | 'Görevli' | 'Müşteri' =
+      user.role === 'Admin' || user.role === 'Görevli' || user.role === 'Müşteri' ? user.role : 'Görevli';
+    setRole(roleSafe);
     setUserPanelTitle(user.panelTitle || '');
     setUserPanelSubtitle(user.panelSubtitle || '');
     setUserTenantId(user.tenantId || ('T_' + user.id));
@@ -115,8 +111,13 @@ export default function AdminPanel({
     const trimmedEmail = email.trim();
     const trimmedPassword = password.trim();
 
-    if (!trimmedName || !trimmedEmail || !trimmedPassword) {
-      setFormError('Lütfen tüm zorunlu alanları (Ad, E-posta, Şifre) doldurun.');
+    if (!trimmedName || !trimmedEmail) {
+      setFormError('Lütfen ad ve e-posta alanlarını doldurun.');
+      return;
+    }
+    // Yeni kullanıcı için şifre zorunlu; düzenlemede boş bırakılırsa şifre değişmez
+    if (!editingUser && !trimmedPassword) {
+      setFormError('Yeni kullanıcı için şifre zorunludur.');
       return;
     }
 
@@ -135,50 +136,30 @@ export default function AdminPanel({
     }
 
     if (editingUser) {
-      // License calculation for editing/extending
-      let newStartDate = editingUser.licenseStartDate;
-      let newEndDate = editingUser.licenseEndDate;
-
-      if (editingUser.role !== 'Admin') {
-        const isExpired = getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) < 0;
-        const baseDate = isExpired ? SYSTEM_TODAY : editingUser.licenseEndDate;
-        newEndDate = calculateLicenseEndDate(baseDate, licenseDuration);
-        // If it was expired, we reset the start date to today as it's a "new" period
-        if (isExpired) newStartDate = SYSTEM_TODAY;
-      }
-
-      const effectiveDuration = role === 'Admin' ? 'Sınırsız' : licenseDuration;
       const updated: User = {
         ...editingUser,
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
         role: role.trim() as any,
-        licenseDuration: effectiveDuration,
-        licenseStartDate: newStartDate,
-        licenseEndDate: role === 'Admin' ? '2036-07-16' : newEndDate,
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined,
         tenantId: userTenantId.trim() || editingUser.tenantId || ('T_' + editingUser.id)
       };
       onEditUser(updated);
     } else {
-      // Adding new
-      const startDate = SYSTEM_TODAY;
-      const effectiveDuration = role === 'Admin' ? 'Sınırsız' : licenseDuration;
-      const endDate = calculateLicenseEndDate(startDate, effectiveDuration);
       const newUserId = 'U_' + Math.random().toString(36).substring(2, 9);
       const assignedTenantId = userTenantId.trim() || ('T_' + Math.random().toString(36).substring(2, 9));
-      
+
       const newUser: User = {
         id: newUserId,
         name: trimmedName,
         email: trimmedEmail,
         password: trimmedPassword,
         role: role.trim() as any,
-        licenseDuration: effectiveDuration,
-        licenseStartDate: startDate,
-        licenseEndDate: endDate,
+        licenseDuration: '',
+        licenseStartDate: '',
+        licenseEndDate: '',
         panelTitle: userPanelTitle.trim() || undefined,
         panelSubtitle: userPanelSubtitle.trim() || undefined,
         tenantId: assignedTenantId
@@ -187,25 +168,6 @@ export default function AdminPanel({
     }
 
     setIsModalOpen(false);
-  };
-
-  const handleQuickExtend = (user: User, duration: '1 Aylık' | '3 Aylık' | '6 Aylık' | '12 Aylık') => {
-    const today = new Date().toISOString().split('T')[0];
-    
-    // If already expired, start from today. If still active, extend from previous end date.
-    const isExpired = getDaysDifference(SYSTEM_TODAY, user.licenseEndDate) <= 0;
-    const baseStartDate = isExpired ? today : user.licenseEndDate;
-    const newEndDate = calculateLicenseEndDate(baseStartDate, duration);
-
-    const updated: User = {
-      ...user,
-      licenseDuration: duration,
-      licenseStartDate: isExpired ? today : user.licenseStartDate,
-      licenseEndDate: newEndDate
-    };
-
-    onEditUser(updated);
-    setAlertMessage(`"${user.name}" kullanıcısının lisansı başarıyla ${duration} süreyle uzatıldı. Yeni Bitiş Tarihi: ${formatDate(newEndDate)}`);
   };
 
   // Filtered list
@@ -233,10 +195,10 @@ export default function AdminPanel({
             <span className="p-1.5 bg-primary-50 text-primary-700 border border-primary-100 rounded-lg">
               <ShieldCheck size={20} />
             </span>
-            <h1 className="text-lg font-bold text-slate-800">Yönetici Yetkilendirme ve Kullanıcı Lisans Paneli</h1>
+            <h1 className="text-lg font-bold text-slate-800">Kullanıcı &amp; Yetki Yönetimi</h1>
           </div>
           <p className="text-xs text-slate-400">
-            Sistem kullanıcılarını yönetin, özel lisans süreleri atayın ve lisans dolum sürelerini dinamik takip edin.
+            Kurumunuzdaki çalışanları ekleyin, rollerini ve durumlarını yönetin.
           </p>
         </div>
         
@@ -282,7 +244,13 @@ export default function AdminPanel({
         </div>
       </div>
 
-      {/* Users & Licensing Table */}
+      {/* Bilgi notu: kullanıcılar kurum lisansına dahildir */}
+      <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800">
+        <ShieldCheck size={16} className="shrink-0 mt-0.5 text-blue-500" />
+        <span>Kullanıcılar kurumunuzun lisansına dahildir. Çalışanlara ayrıca lisans süresi tanımlanmaz; erişim kurumunuzun lisans bitiş tarihine göre otomatik yönetilir.</span>
+      </div>
+
+      {/* Users Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs text-slate-600">
@@ -290,16 +258,14 @@ export default function AdminPanel({
               <tr className="bg-slate-50 border-b border-slate-100 text-slate-400 font-bold uppercase tracking-wider text-[10px]">
                 <th className="px-6 py-4">Kullanıcı Bilgileri</th>
                 <th className="px-6 py-4">Rol Tipi</th>
-                <th className="px-6 py-4">Lisans Süresi</th>
-                <th className="px-6 py-4">Lisans Tarihleri</th>
-                <th className="px-6 py-4">Kalan Gün / Durum</th>
+                <th className="px-6 py-4">Durum</th>
                 <th className="px-6 py-4 text-right">Eylemler</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-slate-400">
+                  <td colSpan={4} className="text-center py-12 text-slate-400">
                     <ShieldAlert size={36} className="mx-auto text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-600">Aranan kullanıcı bulunamadı.</p>
                     <p className="text-[11px] text-slate-400 mt-1">Lütfen arama terimlerini veya filtreyi değiştirin.</p>
@@ -307,9 +273,7 @@ export default function AdminPanel({
                 </tr>
               ) : (
                 filteredUsers.map(user => {
-                  const daysRemaining = getDaysDifference(SYSTEM_TODAY, user.licenseEndDate);
-                  const isExpired = user.role !== 'Admin' && daysRemaining <= 0;
-                  const isCloseToExpiring = user.role !== 'Admin' && daysRemaining > 0 && daysRemaining <= 10;
+                  const isActive = (user.active ?? 1) !== 0;
                   const isOwnAccount = user.id === currentUserId;
 
                   return (
@@ -353,98 +317,22 @@ export default function AdminPanel({
                         </div>
                       </td>
 
-                      {/* License Duration */}
+                      {/* Durum */}
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-700">
-                          <Clock size={13} className="text-slate-400" />
-                          <span>{user.licenseDuration}</span>
-                        </div>
-                      </td>
-
-                      {/* Dates */}
-                      <td className="px-6 py-4 text-[11px]">
-                        <div className="space-y-0.5 font-mono text-slate-500">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[9px] text-slate-400 uppercase font-bold w-12">Başlangıç:</span>
-                            <span>{user.licenseStartDate}</span>
-                          </div>
-                          <div className="flex items-center gap-1 font-bold text-slate-700">
-                            <span className="text-[9px] text-slate-400 uppercase font-bold w-12">Bitiş:</span>
-                            <span>{user.role.trim() === 'Admin' ? 'Sınırsız' : user.licenseEndDate}</span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Dynamic Remaining Days & Status */}
-                      <td className="px-6 py-4">
-                        {user.role.trim() === 'Admin' ? (
-                          <div className="flex items-center gap-1 text-primary-600 font-bold">
-                            <Sparkles size={14} />
-                            <span>Ömür Boyu Lisans</span>
-                          </div>
-                        ) : isExpired ? (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-rose-600 font-bold">
-                              <ShieldAlert size={14} />
-                              <span>Süresi Doldu (Engelli)</span>
-                            </div>
-                            <div className="text-[10px] text-slate-400 font-mono">
-                              {Math.abs(daysRemaining)} gün önce bitti
-                            </div>
-                          </div>
-                        ) : isCloseToExpiring ? (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-amber-600 font-bold">
-                              <Clock size={14} className="animate-pulse" />
-                              <span>Son {daysRemaining} Gün!</span>
-                            </div>
-                            <div className="w-24 bg-amber-100 h-1 rounded-full overflow-hidden">
-                              <div className="bg-amber-500 h-1" style={{ width: `${(daysRemaining / 10) * 100}%` }} />
-                            </div>
-                          </div>
+                        {isActive ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold text-[10px] bg-emerald-50 border border-emerald-100 text-emerald-700">
+                            <UserCheck size={13} /> Aktif
+                          </span>
                         ) : (
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-emerald-600 font-bold">
-                              <UserCheck size={14} />
-                              <span>Aktif ({daysRemaining} Gün Kaldı)</span>
-                            </div>
-                            <div className="w-24 bg-slate-100 h-1 rounded-full overflow-hidden">
-                              <div className="bg-emerald-500 h-1" style={{ width: '100%' }} />
-                            </div>
-                          </div>
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold text-[10px] bg-rose-50 border border-rose-100 text-rose-700">
+                            <ShieldAlert size={13} /> Pasif
+                          </span>
                         )}
                       </td>
 
                       {/* Actions */}
                       <td className="px-6 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {/* Fast Extension Dropdown for non-admin */}
-                          {user.role.trim() !== 'Admin' && (
-                            <div className="relative group/extend">
-                              <button
-                                className="px-2 py-1.5 bg-primary-50 hover:bg-primary-100 border border-primary-100 text-primary-700 font-bold rounded-lg text-[10px] flex items-center gap-1 cursor-pointer transition-colors"
-                              >
-                                <RefreshCw size={12} />
-                                Süreyi Uzat
-                              </button>
-                              
-                              {/* Dropdown Menu */}
-                              <div className="hidden group-hover/extend:block absolute right-0 bottom-full mb-1 bg-slate-900 text-white rounded-xl shadow-xl border border-slate-800 p-2 text-left z-20 w-36 space-y-1 animate-fade-in">
-                                <span className="block text-[8px] font-bold text-slate-500 uppercase tracking-wider px-2 py-1">Uzatma Seçenekleri</span>
-                                {(['1 Aylık', '3 Aylık', '6 Aylık', '12 Aylık'] as const).map((dur) => (
-                                  <button
-                                    key={dur}
-                                    onClick={() => handleQuickExtend(user, dur)}
-                                    className="w-full text-left px-2 py-1 hover:bg-primary-600 rounded-lg text-[10px] font-semibold flex items-center justify-between transition-colors cursor-pointer"
-                                  >
-                                    <span>{dur}</span>
-                                    <Plus size={10} />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
                           <button
                             onClick={() => handleOpenEditModal(user)}
                             className="p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-500 hover:text-primary-600 hover:bg-primary-50 hover:border-primary-100 transition-all cursor-pointer"
@@ -543,12 +431,12 @@ export default function AdminPanel({
               {/* Password */}
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                  Şifre *
+                  Şifre {editingUser ? '(boş bırakılırsa değişmez)' : '*'}
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="Şifre belirleyin"
+                  required={!editingUser}
+                  placeholder={editingUser ? 'Değiştirmek için yeni şifre girin' : 'Şifre belirleyin'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 focus:border-primary-500 focus:outline-none rounded-xl text-xs text-slate-700 placeholder-slate-400 transition-all font-mono"
@@ -563,10 +451,7 @@ export default function AdminPanel({
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setRole('Admin');
-                        setLicenseDuration('Sınırsız');
-                      }}
+                      onClick={() => setRole('Admin')}
                       className={`py-2 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
                         role === 'Admin' 
                           ? 'bg-purple-50 text-purple-700 border-purple-300 shadow-xs' 
@@ -601,67 +486,10 @@ export default function AdminPanel({
                 </div>
               )}
 
-              {/* License Duration Select (Non-Admin only) */}
-              {(!editingUser || editingUser.role !== 'Admin') && (
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                    Tanımlanacak Lisans Süresi *
-                  </label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {(['1 Aylık', '3 Aylık', '6 Aylık', '12 Aylık'] as const).map(dur => (
-                      <button
-                        key={dur}
-                        type="button"
-                        onClick={() => setLicenseDuration(dur)}
-                        className={`py-2 px-1 text-center text-[10px] font-bold rounded-lg border transition-all cursor-pointer ${
-                          licenseDuration === dur 
-                            ? 'bg-primary-600 text-white border-primary-600 shadow-xs' 
-                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {dur}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* License Extension Preview */}
-                  <div className="mt-3 p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-2">
-                    <div className="flex justify-between items-center text-[10px]">
-                      <span className="text-slate-500 font-medium">Hesaplanan Bitiş Tarihi:</span>
-                      <span className="font-bold text-slate-700">
-                        {(() => {
-                          let baseDate = SYSTEM_TODAY;
-                          if (editingUser && editingUser.role !== 'Admin') {
-                            const isExpired = getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) < 0;
-                            baseDate = isExpired ? SYSTEM_TODAY : editingUser.licenseEndDate;
-                          }
-                          const newEndDate = calculateLicenseEndDate(baseDate, licenseDuration);
-                          return formatDate(newEndDate);
-                        })()}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-[10px]">
-                      <span className="text-slate-500 font-medium">Toplam Aktif Gün Hakkı:</span>
-                      <span className="px-2 py-0.5 bg-primary-100 text-primary-700 rounded-full font-bold">
-                        {(() => {
-                          const daysMap = { '1 Aylık': 30, '3 Aylık': 90, '6 Aylık': 180, '12 Aylık': 365 };
-                          return daysMap[licenseDuration] || 0;
-                        })()} GÜN
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="text-[10px] text-slate-400 mt-1.5 leading-normal">
-                    * Kullanıcı lisans bitiş tarihi {editingUser && getDaysDifference(SYSTEM_TODAY, editingUser.licenseEndDate) >= 0 ? 'mevcut bitiş tarihinden' : 'bugünden'} itibaren seçilen aya göre otomatik olarak hesaplanacaktır.
-                  </p>
-                </div>
-              )}
-
-              {editingUser?.role?.trim() === 'Admin' && (
-                <div className="p-3 bg-primary-50 border border-primary-100 rounded-xl text-xs text-primary-700">
-                  Sistem Yöneticisi hesabı sınırsız ömür boyu lisansa sahiptir. Lisans süresi kısıtlanamaz.
-                </div>
-              )}
+              {/* Kullanıcılar kurum lisansına dahildir; ayrı lisans süresi tanımlanmaz */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-500 leading-relaxed">
+                Bu kullanıcı kurumunuzun lisansına dahildir. Çalışanlara ayrıca lisans süresi tanımlanmaz; erişim kurumunuzun lisans bitiş tarihine göre otomatik yönetilir.
+              </div>
 
               {/* Özel Görünüm Ayarları */}
               <div className="pt-4 border-t border-slate-100 space-y-3">

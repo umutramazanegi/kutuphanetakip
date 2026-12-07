@@ -1,30 +1,24 @@
-# Build stage
-FROM node:20-slim AS build
-
+# ---- Build stage (vite frontend) ----
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
-
-COPY package*.json ./
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
+COPY package.json ./
 RUN npm install
-
 COPY . .
 RUN npm run build
 
-# Production stage
-FROM node:20-slim
-ENV NODE_ENV=production
-
+# ---- Runtime ----
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-
-COPY package*.json ./
-RUN npm install --production
-
-# Install tsx globally to run server.ts
-RUN npm install -g tsx
-
+ENV NODE_ENV=production \
+    PORT=3000 \
+    DATA_DIR=/data
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
+COPY package.json ./
+RUN npm install --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.ts ./
-COPY --from=build /app/.env* ./
-
+COPY --from=build /app/src/shared ./src/shared
 EXPOSE 3000
-
-CMD ["npm", "start"]
+VOLUME ["/data"]
+CMD ["npx", "tsx", "server.ts"]
